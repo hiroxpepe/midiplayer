@@ -164,6 +164,9 @@ namespace NativeFuncs {
         internal static extern void fluid_synth_add_sfloader(fluid_synth_t synth, void_ptr loader);
 
         [DllImport(LIBLARY)]
+        internal static extern int fluid_settings_setstr(fluid_settings_t settings, [MarshalAs(LP_Str)] string name, [MarshalAs(LP_Str)] string str);
+
+        [DllImport(LIBLARY)]
         internal static extern void fluid_synth_set_chorus_on(fluid_synth_t synth, int on);
 
         [DllImport(LIBLARY)]

@@ -81,6 +81,7 @@ namespace MidiPlayer {
             for (var i = 0; i < CHANNEL_COUNT; i++) { _channels[i] = new Channel(); }
             _callback = handleEvent;
             _setting = new_fluid_settings();
+            if (OperatingSystem.IsAndroid()) { fluid_settings_setstr(_setting, "audio.driver", "opensles"); } // the one that was heard on a phone in April 2026
             _synth = new_fluid_synth(_setting);
             if (_synth.IsZero()) { throw new InvalidOperationException("FluidSynth gives no synth."); }
             _reader = new SoundFontReader(setting: _setting, synth: _synth);

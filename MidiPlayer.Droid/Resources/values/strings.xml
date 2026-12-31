@@ -1,5 +1,0 @@
-<resources>
-    <string name="app_name">MidiPlayer</string>
-    <string name="action_settings">Settings</string>
-    <string name="view_holder_tag">ViewHolder</string>
-</resources>

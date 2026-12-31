@@ -1,4 +1,4 @@
-﻿/*
+/*
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 2 of the License, or
@@ -13,426 +13,295 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-using Android;
+using System;
+using System.IO;
+using System.Threading.Tasks;
 using Android.App;
 using Android.Content;
 using Android.Content.PM;
+using Android.Graphics;
 using Android.OS;
-using Android.Provider;
-using Android.Runtime;
-using Android.Support.V4.App;
-using Android.Support.V4.Content;
-using Android.Support.V7.App;
-
-using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Linq;
-using System.Threading.Tasks;
-using Xamarin.Essentials;
+using Android.Views;
+using Android.Widget;
 
 namespace MidiPlayer.Droid {
     /// <summary>
-    ///  partial class for MainActivity.
+    /// the only screen: the song and the sound font at the top, the keys, and the 16 channels. the files are read from
+    /// the folder of the app, `SoundFont` and `MIDI`.
     /// </summary>
     /// <author>
     /// h.adachi (STUDIO MeowToon)
     /// </author>
     [Activity(
-        Label = "@string/app_name",
-        Theme = "@style/Base.Theme.MaterialComponents.Light.DarkActionBar.Bridge",
-        MainLauncher = true, 
-        ConfigurationChanges = ConfigChanges.ScreenSize | ConfigChanges.Orientation, 
-        ScreenOrientation = ScreenOrientation.Portrait
-    )]
-    public partial class MainActivity : AppCompatActivity {
-#nullable enable
+        Label = "MidiPlayer",
+        MainLauncher = true,
+        Exported = true,
+        LaunchMode = LaunchMode.SingleTask,
+        ScreenOrientation = ScreenOrientation.Portrait,
+        Theme = "@android:style/Theme.DeviceDefault.NoActionBar")]
+    public class MainActivity : Activity {
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
         // Const [nouns]
 
-        const int VIEW_REFRESH_TIME = 2000; // msec.
+        const string TAG = "MidiPlayer";
+        const int LOOK_MILLISECONDS = 50;
+        const string STORE = "midiplayer";
+        const string KEY_FONT = "sound_font";
+        const string KEY_SONG = "song";
+
+        static readonly Color GROUND = Color.Rgb(24, 26, 30);
+        static readonly Color GLASS = Color.Rgb(198, 214, 160);
+        static readonly Color INK = Color.Rgb(30, 40, 24);
+        static readonly Color TEXT = Color.Rgb(220, 224, 230);
+        static readonly Color QUIET = Color.Rgb(110, 116, 126);
+        static readonly Color LAMP_ON = Color.Rgb(90, 230, 110);
+        static readonly Color LAMP_OFF = Color.Rgb(58, 64, 70);
+
+        ///////////////////////////////////////////////////////////////////////////////////////////////
+        // static Fields [nouns, noun phrases]
+
+        // of the app and not of the screen: a song goes on when the screen is made again.
+        static Synth? _synth;
+
+        static SongDesk? _desk;
+
+        static bool _is_busy; // a load runs
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
         // Fields [nouns, noun phrases]
 
-        string _sound_font_path = "undefined";
+        readonly TextView[] _lamps = new TextView[Synth.CHANNEL_COUNT];
 
-        string _midi_file_path = "undefined";
+        readonly TextView[] _names = new TextView[Synth.CHANNEL_COUNT];
 
-        PlayList _playlist;
+        readonly TextView[] _voices = new TextView[Synth.CHANNEL_COUNT];
 
-        List<ListItem> _listitem_list;
+        readonly bool[] _is_lit = new bool[Synth.CHANNEL_COUNT];
 
-        Task _refresh_timer;
+        readonly string[] _shown = new string[Synth.CHANNEL_COUNT];
+
+        TextView _song_text = null!;
+
+        TextView _font_text = null!;
+
+        Button _play_key = null!;
+
+        ProgressBar _place = null!;
+
+        Handler _clock = null!;
+
+        string _song = string.Empty;
+
+        string _shown_song = string.Empty;
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // Constructor
+        // protected Methods [verb, verb phrases]
 
-        public MainActivity() {
-            _playlist = new();
-            _listitem_list = new();
-            _refresh_timer = createRefreshTask();
-        }
-
-        ///////////////////////////////////////////////////////////////////////////////////////////////
-        // EventHandler
-
-        /// <summary>
-        /// Activity OnRequestPermissionsResult.
-        /// </summary>
-        public override void OnRequestPermissionsResult(int requestCode, string[] permissions, [GeneratedEnum] Permission[] grantResults) {
-            Platform.OnRequestPermissionsResult(requestCode, permissions, grantResults);
-            base.OnRequestPermissionsResult(requestCode, permissions, grantResults);
-        }
-
-        /// <summary>
-        /// Activity OnCreate.
-        /// </summary>
         protected override void OnCreate(Bundle? savedInstanceState) {
             base.OnCreate(savedInstanceState);
-            requestPermissions();
-            Platform.Init(this, savedInstanceState);
-            // Set our view from the "main" layout resource
-            SetContentView(Resource.Layout.activity_main);
-
-            initializeComponent();
-            Conf.Load();
-            loadPreviousSetting();
-            _refresh_timer.Start();
-
-            /// <summary>
-            /// add a callback function to be called when the synth is playback.
-            /// </summary>
-            Synth.Playbacking += (IntPtr data, IntPtr evt) => {
-                return Synth.HandleEvent(data, evt);
-            };
-
-            /// <summary>
-            /// add a callback function to be called when the synth started.
-            /// </summary>
-            Synth.Started += () => {
-                Log.Info("Started called.");
-                MainThread.BeginInvokeOnMainThread(action: () => {
-                    Title = $"MidiPlayer: {Synth.MidiFilePath.ToFileName()} {Synth.SoundFontPath.ToFileName()}";
-                });
-                initializeListItem();
-            };
-
-            /// <summary>
-            /// add a callback function to be called when the synth ended.
-            /// </summary>
-            Synth.Ended += () => {
-                Log.Info("Ended called.");
-                if (!_playlist.Ready) {
-                    Synth.Stop();
-                    Synth.Start();
-                } else {
-                    Synth.Stop();
-                    Synth.MidiFilePath = _playlist.Next;
-                    Synth.Start();
-                }
-            };
-
-            /// <summary>
-            /// add a callback function to be called when the synth updated.
-            /// </summary>
-            /// <remarks>
-            /// update listitem values by track values.
-            /// </remarks>
-            Synth.Updated += (object sender, PropertyChangedEventArgs e) => {
-                var track = (Synth.Track) sender;
-                ListItem list_item = _listitem_list[track.IndexWithExcludingConductor];
-                list_item.Name = track.Name;
-                list_item.Instrument = Synth.GetVoice(track.Index);
-                list_item.Channel = track.ChannelAsOneBased.ToString();
-            };
-
-            /// <summary>
-            /// add a callback function to be called when the synth updated.
-            /// </summary>
-            /// <remarks>
-            /// update fader values by track values.
-            /// </remarks>
-            Synth.Updated += (object sender, PropertyChangedEventArgs e) => {
-                var track = (Synth.Track) sender;
-                Mixer.Fader fader = Mixer.GetBy(track.IndexWithExcludingConductor);
-                if (e.PropertyName is nameof(Synth.Track.Channel)) {
-                    Log.Debug($"Synth.Updated: track {track.Index} Channel is {track.Channel}");
-                    fader.Channel = track.Channel;
-                }
-                if (e.PropertyName is nameof(Synth.Track.Program)) {
-                    Log.Debug($"Synth.Updated: track {track.Index} Program is {track.Program}");
-                    fader.Program = track.Program;
-                }
-                if (e.PropertyName is nameof(Synth.Track.Pan)) {
-                    Log.Debug($"Synth.Updated: track {track.Index} Pan is {track.Pan}");
-                    fader.Pan = track.Pan;
-                }
-                if (e.PropertyName is nameof(Synth.Track.Volume)) {
-                    Log.Debug($"Synth.Updated: track {track.Index} Volume is {track.Volume}");
-                    fader.Volume = track.Volume;
-                }
-            };
-
-            /// <summary>
-            /// add a callback function to be called when the mixer selected.
-            /// </summary>
-            Mixer.Selected += (object sender, PropertyChangedEventArgs e) => {
-                if (e.PropertyName is nameof(Mixer.Current)) {
-                    Mixer.Fader fader = Mixer.GetCurrent();
-                    _textview_no.Text = fader.IndexAsOneBased.ToString();
-                    _textview_channel.Text = fader.ChannelAsOneBased.ToString();
-                    _numberpicker_prog.Value = fader.ProgramAsOneBased;
-                    _numberpicker_pan.Value = fader.Pan;
-                    _numberpicker_vol.Value = fader.Volume;
-                    _checkbox_mute.Checked = !fader.Sounds;
-                }
-            };
-
-            /// <summary>
-            /// add a callback function to be called when the mixer updated.
-            /// </summary>
-            Mixer.Updated += (object sender, PropertyChangedEventArgs e) => {
-                var fader = (Mixer.Fader) sender;
-                if (fader.Index == Mixer.Current) {
-                    Log.Debug($"Mixer.Updated: mixer.current {Mixer.Current}: fader.Index {fader.Index}");
-                    if (e.PropertyName is nameof(Mixer.Fader.Name)) {
-                        Log.Debug($"fadar {fader.Index} Name is {fader.Name}");
-                    }
-                    if (e.PropertyName is nameof(Mixer.Fader.Bank)) {
-                        Log.Debug($"fadar {fader.Index} Bank is {fader.Bank}");
-                    }
-                    if (e.PropertyName is nameof(Mixer.Fader.Program)) {
-                        Log.Debug($"fadar {fader.Index} Program is {fader.Program}");
-                    }
-                    if (e.PropertyName is nameof(Mixer.Fader.Volume)) {
-                        Log.Debug($"fadar {fader.Index} Volume is {fader.Volume}");
-                    }
-                    if (e.PropertyName is nameof(Mixer.Fader.Pan)) {
-                        Log.Debug($"fadar {fader.Index} Pan is {fader.Pan}");
-                    }
-                }
-            };
+            Directory.CreateDirectory(folderOf("SoundFont"));
+            Directory.CreateDirectory(folderOf("MIDI"));
+            MidiPlayer.Log.Open(folderOf("logs"));
+            if (_synth == null) {
+                _synth = new Synth();
+                _desk = new SongDesk(_synth);
+            }
+            buildScreen();
+            if (OperatingSystem.IsAndroidVersionAtLeast(33)) { RequestPermissions(new[] { Android.Manifest.Permission.PostNotifications }, 1); }
+            _clock = new Handler(Looper.MainLooper!);
+            _clock.Post(look);
+            _song = _desk!.IsWanted ? _desk.SongPath : kept(KEY_SONG, "MIDI");
+            var font = kept(KEY_FONT, "SoundFont");
+            if (_synth.SoundFontPath.Length == 0 && font.Length > 0) { openFont(font); }
+            showTexts();
         }
 
-        /// <summary>
-        /// Activity OnStart.
-        /// </summary>
-        protected override void OnStart() {
-            base.OnStart();
-        }
-
-        /// <summary>
-        /// Activity OnResume.
-        /// </summary>
-        protected override void OnResume() {
-            base.OnResume();
-        }
-
-        /// <summary>
-        /// Activity OnPause.
-        /// </summary>
-        protected override void OnPause() {
-            base.OnPause();
-        }
-
-        /// <summary>
-        /// Activity OnStop.
-        /// </summary>
-        protected override void OnStop() {
-            base.OnStop();
-        }
-
-        /// <summary>
-        /// Activity OnDestroy.
-        /// </summary>
         protected override void OnDestroy() {
-            try {
-                stopSong();
-            } catch (Exception ex) {
-                Log.Error(ex.Message);
-            } finally {
-                base.OnDestroy();
-            }
-        }
-
-        /// <summary>
-        /// Activity OnActivityResult.
-        /// </summary>
-        protected override void OnActivityResult(int requestCode, [GeneratedEnum] Result resultCode, Intent? data) {
-            switch (requestCode) {
-                case (int) Request.SoundFont:
-                    _sound_font_path = getActualPathBy(data);
-                    if (!(_sound_font_path.Contains(".SF2") || _sound_font_path.Contains(".sf2"))) {
-                        Log.Warn("not a sound font.");
-                        break;
-                    }
-                    Log.Info($"selected: {_sound_font_path}");
-                    Synth.SoundFontPath = _sound_font_path;
-                    Env.SoundFontPath = _sound_font_path;
-                    Title = $"MidiPlayer: {_midi_file_path.ToFileName()} {_sound_font_path.ToFileName()}";
-                    break;
-                case (int) Request.MidiFile:
-                    _midi_file_path = getActualPathBy(data);
-                    if (!(_midi_file_path.Contains(".MID") || _midi_file_path.Contains(".mid"))) {
-                        Log.Warn("not a midi file.");
-                        break;
-                    }
-                    Log.Info($"selected: {_midi_file_path}");
-                    Synth.MidiFilePath = _midi_file_path;
-                    Env.MidiFilePath = _midi_file_path;
-                    Title = $"MidiPlayer: {_midi_file_path.ToFileName()} {_sound_font_path.ToFileName()}";
-                    break;
-                case (int) Request.AddPlayList:
-                    var midi_file_path = getActualPathBy(data);
-                    if (!(midi_file_path.Contains(".MID") || midi_file_path.Contains(".mid"))) {
-                        Log.Warn("not a midi file.");
-                        break;
-                    }
-                    Log.Info($"selected: {midi_file_path}");
-                    _playlist.Add(midi_file_path); // add to playlist
-                    Env.MidiFilePath = midi_file_path;
-                    break;
-                default:
-                    break;
-            }
+            _clock.RemoveCallbacksAndMessages(null);
+            base.OnDestroy();
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
         // private Methods [verb, verb phrases]
 
-        /// <summary>
-        /// request permissions.
-        /// </summary>
-        void requestPermissions() {
-            if (ContextCompat.CheckSelfPermission(this, Manifest.Permission.ReadExternalStorage) != (int) Permission.Granted) {
-                ActivityCompat.RequestPermissions(this, new string[] { Manifest.Permission.ReadExternalStorage }, 0);
-            }
-            if (ContextCompat.CheckSelfPermission(this, Manifest.Permission.WriteExternalStorage) != (int) Permission.Granted) {
-                ActivityCompat.RequestPermissions(this, new string[] { Manifest.Permission.WriteExternalStorage }, 0);
-            }
+        string folderOf(string name) {
+            return System.IO.Path.Combine(GetExternalFilesDir(null)!.AbsolutePath, name);
         }
 
-        /// <summary>
-        /// call Intent.
-        /// </summary>
-        void callIntent(string target_dir, int request_code) {
-            var intent = new Intent(Intent.ActionOpenDocument);
-            var uri = Android.Net.Uri.Parse($"content://com.android.externalstorage.documents/document/primary%3A{target_dir}");
-            intent.SetData(uri);
-            intent.SetType("*/*");
-            intent.PutExtra("android.provider.extra.INITIAL_URI", uri);
-            intent.PutExtra("android.content.extra.SHOW_ADVANCED", true);
-            intent.AddCategory(Intent.CategoryOpenable);
-            StartActivityForResult(intent, request_code);
+        string[] filesOf(string folder, params string[] kinds) {
+            var files = Array.FindAll(Directory.GetFiles(folderOf(folder)), x => Array.IndexOf(kinds, System.IO.Path.GetExtension(x).ToLowerInvariant()) >= 0);
+            Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+            return files;
         }
 
-        /// <summary>
-        /// get an actual path.
-        /// </summary>
-        static string getActualPathBy(Intent data) {
-            var uri = data.Data;
-            string doc_id = DocumentsContract.GetDocumentId(uri);
-            char[] char_array = { ':' };
-            string[] string_array = doc_id.Split(char_array);
-            string type = string_array[0]; // primary
-            string path = string.Empty;
-            if ("primary".Equals(type, StringComparison.OrdinalIgnoreCase)) {
-                path = Android.OS.Environment.ExternalStorageDirectory + "/" + string_array[1];
+        // the file of the last time, or the first one there is.
+        string kept(string key, string folder) {
+            var path = GetSharedPreferences(STORE, FileCreationMode.Private)!.GetString(key, string.Empty) ?? string.Empty;
+            if (File.Exists(path)) { return path; }
+            var files = folder == "MIDI" ? filesOf(folder, ".mid", ".midi") : filesOf(folder, ".sf2");
+            return files.Length > 0 ? files[0] : string.Empty;
+        }
+
+        void keep(string key, string path) {
+            var edit = GetSharedPreferences(STORE, FileCreationMode.Private)!.Edit()!;
+            edit.PutString(key, path);
+            edit.Apply();
+        }
+
+        void buildScreen() {
+            var root = new LinearLayout(this) { Orientation = Orientation.Vertical };
+            root.SetBackgroundColor(GROUND);
+            root.SetFitsSystemWindows(true);
+            root.SetPadding(px(12), px(12), px(12), px(12));
+
+            var glass = new LinearLayout(this) { Orientation = Orientation.Vertical };
+            glass.SetBackgroundColor(GLASS);
+            glass.SetPadding(px(12), px(10), px(12), px(10));
+            _song_text = textOf(20, INK);
+            _font_text = textOf(14, INK);
+            _place = new ProgressBar(this, null, Android.Resource.Attribute.ProgressBarStyleHorizontal) { Max = 1000 };
+            glass.AddView(_song_text);
+            glass.AddView(_font_text);
+            glass.AddView(_place);
+            root.AddView(glass);
+
+            var keys = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+            _play_key = keyOf("PLAY", onPlay);
+            foreach (var key in new[] { keyOf("SOUND", onSound), keyOf("SONG", onSong), _play_key, keyOf("NEXT", onNext) }) {
+                keys.AddView(key, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
             }
-            return path;
-        }
+            root.AddView(keys);
 
-        /// <summary>
-        /// load previous setting.
-        /// </summary>
-        void loadPreviousSetting() {
-            if (Env.ExistsSoundFont && Env.ExistsMidiFile) {
-                Synth.SoundFontPath = Env.SoundFontPath;
-                Synth.MidiFilePath = Env.MidiFilePath;
-                Title = $"MidiPlayer: {Synth.MidiFilePath.ToFileName()} {Synth.SoundFontPath.ToFileName()}";
-                _sound_font_path = Env.SoundFontPath;
-                _midi_file_path = Env.MidiFilePath;
+            var rows = new LinearLayout(this) { Orientation = Orientation.Vertical };
+            for (var i = 0; i < Synth.CHANNEL_COUNT; i++) {
+                var row = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+                row.SetPadding(0, px(5), 0, px(5));
+                _lamps[i] = textOf(16, LAMP_OFF);
+                _lamps[i].Text = "●";
+                var number = textOf(14, QUIET);
+                number.Text = (i + 1).ToString();
+                _names[i] = textOf(14, TEXT);
+                _voices[i] = textOf(14, TEXT);
+                _shown[i] = string.Empty;
+                row.AddView(_lamps[i], new LinearLayout.LayoutParams(px(26), ViewGroup.LayoutParams.WrapContent));
+                row.AddView(number, new LinearLayout.LayoutParams(px(28), ViewGroup.LayoutParams.WrapContent));
+                row.AddView(_names[i], new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
+                row.AddView(_voices[i], new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
+                rows.AddView(row);
             }
+            var scroll = new ScrollView(this);
+            scroll.AddView(rows);
+            root.AddView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f));
+            SetContentView(root);
         }
 
-        /// <summary>
-        /// play a song.
-        /// </summary>
-        async void playSong() {
-            try {
-                await Task.Run(action: () => {
-                    if (!_playlist.Ready) {
-                        Synth.MidiFilePath = _midi_file_path;
-                        Synth.Start();
-                    } else {
-                        Synth.MidiFilePath = _playlist.Next;
-                        Synth.Start();
-                    }
-                });
-                logMemoryInfo();
-            } catch (Exception ex) {
-                Log.Error(ex.Message);
+        int px(int dp) {
+            return (int) (dp * Resources!.DisplayMetrics!.Density + 0.5f);
+        }
+
+        TextView textOf(int size, Color color) {
+            var text = new TextView(this) { TextSize = size };
+            text.SetTextColor(color);
+            text.SetSingleLine(true);
+            return text;
+        }
+
+        Button keyOf(string name, Action act) {
+            var key = new Button(this) { Text = name };
+            key.Click += (_, _) => act();
+            return key;
+        }
+
+        void onSound() {
+            choose("SOUND", filesOf("SoundFont", ".sf2"), openFont);
+        }
+
+        void onSong() {
+            choose("SONG", filesOf("MIDI", ".mid", ".midi"), path => {
+                _song = path;
+                keep(KEY_SONG, path);
+                play();
+            });
+        }
+
+        void onPlay() {
+            if (_is_busy) { return; }
+            if (_desk!.IsWanted) {
+                _desk.Stop();
+                StopService(new Intent(this, typeof(PlayService)));
+                showTexts();
+                return;
             }
+            play();
         }
 
-        /// <summary>
-        /// stop the song.
-        /// </summary>
-        async void stopSong() {
-            try {
-                await Task.Run(action: () => Synth.Stop());
-                Conf.Value.PlayList = _playlist.List; // TODO: save
-                Conf.Save(); // TODO: save
-                logMemoryInfo();
-            } catch (Exception ex) {
-                Log.Error(ex.Message);
-            }
+        void onNext() {
+            if (_is_busy || !_desk!.IsWanted) { return; }
+            _desk.Next();
         }
 
-        /// <summary>
-        /// refresh the view in a few seconds.
-        /// </summary>
-        Task createRefreshTask() {
-            return new(action: async () => {
-                var listitem_adapter = (ListItemAdapter) _listview_item.Adapter;
-                while (true) {
-                    RunOnUiThread(action: () => {
-                        listitem_adapter.NotifyDataSetChanged();
-                    });
-                    await Task.Delay(VIEW_REFRESH_TIME);
+        void play() {
+            if (_is_busy || _song.Length == 0) { return; }
+            if (_desk!.Play(_song)) { StartForegroundService(new Intent(this, typeof(PlayService))); }
+            Android.Util.Log.Info(TAG, $"play: {_desk.IsWanted} {_desk.SongPath}");
+            showTexts();
+        }
+
+        void choose(string title, string[] files, Action<string> act) {
+            if (_is_busy) { return; }
+            var names = Array.ConvertAll(files, x => System.IO.Path.GetFileName(x));
+            var dialog = new AlertDialog.Builder(this);
+            dialog.SetTitle(files.Length > 0 ? title : $"{title}: no file in the folder of the app");
+            dialog.SetItems(names, (_, e) => act(files[e.Which]));
+            dialog.Show();
+        }
+
+        // a large one takes seconds, so the screen does not wait for it. a song goes on with the new sound.
+        async void openFont(string path) {
+            if (_is_busy) { return; }
+            _is_busy = true;
+            _font_text.Text = $"loading {System.IO.Path.GetFileName(path)}";
+            var is_good = await Task.Run(() => _synth!.OpenSoundFont(path));
+            _is_busy = false;
+            if (is_good) { keep(KEY_FONT, path); }
+            Android.Util.Log.Info(TAG, $"sound font: {is_good} {path}");
+            showTexts();
+        }
+
+        void showTexts() {
+            _song_text.Text = _song.Length > 0 ? System.IO.Path.GetFileNameWithoutExtension(_song) : "no song";
+            _font_text.Text = _synth!.SoundFontPath.Length > 0 ? System.IO.Path.GetFileName(_synth.SoundFontPath) : "no sound font";
+            _play_key.Text = _desk!.IsWanted ? "STOP" : "PLAY";
+            _shown_song = _desk.SongPath;
+            for (var i = 0; i < Synth.CHANNEL_COUNT; i++) { _names[i].Text = _desk.Names[i]; }
+        }
+
+        // only what is not the same as before is written.
+        void look() {
+            if (!_is_busy) {
+                _desk!.Look();
+                if (_desk.SongPath != _shown_song) {
+                    _song = _desk.SongPath;
+                    showTexts();
                 }
-            });
-        }
-
-        /// <summary>
-        /// initialize listItem.
-        /// </summary>
-        void initializeListItem() {
-            Enumerable.Range(start: MIDI_TRACK_BASE, count: MIDI_TRACK_COUNT).ToList().ForEach(x => {
-                var listitem = _listitem_list[x];
-                listitem.Name = "------"; listitem.Instrument = "------"; listitem.Channel = "---";
-            });
-        }
-
-        /// <summary>
-        /// show memory information to log.
-        /// </summary>
-        /// <note>
-        /// development
-        /// </note>
-        static void logMemoryInfo() {
-            // JVM runtime.
-            var jvm_max_memory = Java.Lang.Runtime.GetRuntime().MaxMemory();
-            var jvm_free_memory = Java.Lang.Runtime.GetRuntime().FreeMemory();
-            var jvm_total_memory = Java.Lang.Runtime.GetRuntime().TotalMemory();
-            Log.Debug($"JVM max memory: {jvm_max_memory.ToMegabytes()}MB");
-            Log.Debug($"JVM free memory: {jvm_free_memory.ToMegabytes()}MB");
-            Log.Debug($"JVM total memory: {jvm_total_memory.ToMegabytes()}MB");
-            // Mono runtime.
-            var mono_total_memory = GC.GetTotalMemory(false);
-            Log.Debug($"Mono total memory: {mono_total_memory.ToMegabytes()}MB");
+                var all = _synth!.TotalTicks;
+                var place = all > 0 ? (int) (_synth.Tick * 1000L / all) : 0;
+                if (_place.Progress != place) { _place.Progress = place; }
+            }
+            for (var i = 0; i < Synth.CHANNEL_COUNT; i++) {
+                var is_lit = _synth!.IsSounding(i);
+                if (_is_lit[i] != is_lit) {
+                    _is_lit[i] = is_lit;
+                    _lamps[i].SetTextColor(is_lit ? LAMP_ON : LAMP_OFF);
+                }
+                var voice = _desk!.IsWanted && _desk.Names[i].Length > 0 ? _synth.VoiceOf(i) : string.Empty;
+                if (_shown[i] != voice) {
+                    _shown[i] = voice;
+                    _voices[i].Text = voice;
+                }
+            }
+            _clock.PostDelayed(look, LOOK_MILLISECONDS);
         }
     }
 }
