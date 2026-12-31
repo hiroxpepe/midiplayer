@@ -58,6 +58,8 @@ namespace MidiPlayer {
 
         readonly Channel[] _channels = new Channel[CHANNEL_COUNT];
 
+        readonly SoundFontReader _reader;
+
         IntPtr _setting;
 
         IntPtr _synth;
@@ -80,6 +82,7 @@ namespace MidiPlayer {
             _setting = new_fluid_settings();
             _synth = new_fluid_synth(_setting);
             if (_synth.IsZero()) { throw new InvalidOperationException("FluidSynth gives no synth."); }
+            _reader = new SoundFontReader(setting: _setting, synth: _synth);
             fluid_synth_set_gain(_synth, SYNTH_GAIN);
             if (!has_driver) { return; }
             _driver = new_fluid_audio_driver(_setting, _synth);
@@ -126,15 +129,8 @@ namespace MidiPlayer {
         /// </summary>
         public bool OpenSoundFont(string path) {
             lock (_lock) {
-                if (!File.Exists(path: path) || fluid_is_soundfont(path) != 1) {
-                    Log.Error($"not a sound font: {path}");
-                    return false;
-                }
-                var id = fluid_synth_sfload(_synth, path, true);
-                if (id == FLUID_FAILED) {
-                    Log.Error($"failed to load the sound font: {path}");
-                    return false;
-                }
+                var id = _reader.Load(path: path);
+                if (id == FLUID_FAILED) { return false; }
                 if (_sound_font_id != FLUID_FAILED) { fluid_synth_sfunload(_synth, _sound_font_id, true); }
                 _sound_font_id = id;
                 SoundFontPath = path;

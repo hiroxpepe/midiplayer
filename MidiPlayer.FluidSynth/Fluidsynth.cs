@@ -137,6 +137,32 @@ namespace NativeFuncs {
         [DllImport(LIBLARY)]
         internal static extern int fluid_midi_event_get_program(fluid_midi_event_t evt);
 
+        // the numbers of a place in a file are 32 bits on Windows and 64 elsewhere, by the version. a file is under 2 GB, so
+        // the low half is taken, and the answer is given in 64.
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        internal delegate void_ptr sfloader_open_t(void_ptr filename);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        internal delegate int sfloader_read_t(void_ptr buffer, int count, void_ptr handle);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        internal delegate int sfloader_seek_t(void_ptr handle, int offset, int origin);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        internal delegate long sfloader_tell_t(void_ptr handle);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        internal delegate int sfloader_close_t(void_ptr handle);
+
+        [DllImport(LIBLARY)]
+        internal static extern void_ptr new_fluid_defsfloader(fluid_settings_t settings);
+
+        [DllImport(LIBLARY)]
+        internal static extern int fluid_sfloader_set_callbacks(void_ptr loader, sfloader_open_t open, sfloader_read_t read, sfloader_seek_t seek, sfloader_tell_t tell, sfloader_close_t close);
+
+        [DllImport(LIBLARY)]
+        internal static extern void fluid_synth_add_sfloader(fluid_synth_t synth, void_ptr loader);
+
         [DllImport(LIBLARY)]
         internal static extern int fluid_synth_sfunload(fluid_synth_t synth, int id, bool reset_presets);
 

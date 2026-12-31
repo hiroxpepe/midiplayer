@@ -94,6 +94,29 @@ namespace MidiPlayerTest {
         }
 
         [Test]
+        public void AFileWithANameInJapaneseIsRead() {
+            // the library alone does not find such a sound font on Windows. the mark is in no code page of Windows.
+            var (font, song) = (Write("音源 ダンボール✓.sf2", File.ReadAllBytes(_font)), Write("曲✓.mid", File.ReadAllBytes(_song)));
+            try {
+                Assert.That((_synth.OpenSoundFont(font), _synth.Play(song)), Is.EqualTo((true, true)));
+                Assert.That(peakOf(seconds: 0.3), Is.GreaterThan(0.01f));
+                Assert.That(File.ReadAllBytes(font), Is.EqualTo(File.ReadAllBytes(_font)), "the file is as it was");
+            } finally {
+                File.Delete(font);
+                File.Delete(song);
+            }
+        }
+
+        [Test]
+        public void ASoundFontThatIsCutOffIsSaid() {
+            var font = Write("cut.sf2", File.ReadAllBytes(_font)[..600]);
+            Assert.That(_synth.OpenSoundFont(font), Is.False);
+            Assert.That(_synth.OpenSoundFont(font + "_not_there"), Is.False);
+            Assert.That(_synth.OpenSoundFont(_font), Is.True);
+            File.Delete(font);
+        }
+
+        [Test]
         public void ASongCanBeStoppedAndPlayedAgain() {
             _synth.OpenSoundFont(_font);
             _synth.Play(_song);

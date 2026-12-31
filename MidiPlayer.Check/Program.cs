@@ -76,7 +76,8 @@ namespace MidiPlayer.Check {
         // the song as it should be, made with no speaker.
         static float[] render(string font, string song) {
             using var synth = new Synth(has_driver: false);
-            if (!synth.OpenSoundFont(path: font) || !synth.Play(path: song)) { throw new InvalidOperationException("the sound font or the song can not be used."); }
+            if (!synth.OpenSoundFont(path: font)) { throw new InvalidOperationException("the sound font can not be used."); }
+            if (!synth.Play(path: song)) { throw new InvalidOperationException("the song can not be used."); }
             var (left, right, whole) = (new float[PART], new float[PART], new float[SYNTH_RATE * SECONDS]);
             for (var i = 0; i < whole.Length; i += PART) {
                 synth.Render(left: left, right: right);
