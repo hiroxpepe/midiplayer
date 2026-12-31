@@ -56,10 +56,15 @@ namespace MidiPlayer.Check {
                     Console.WriteLine($"file: {path} {(File.Exists(path: path) ? new FileInfo(fileName: path).Length.ToString(CultureInfo.InvariantCulture) : "is not there")}");
                 }
                 var wanted = render(font: font, song: song);
-                using var synth = new Synth();
+                using var synth = new Synth(has_chorus: false);
                 if (!synth.OpenSoundFont(path: font)) { throw new InvalidOperationException("the sound font can not be used."); }
+                using (var before = new PCSound()) { // with the way out open, and no song yet
+                    Console.WriteLine(FormattableString.Invariant($"speaker: {before.Name}, volume {before.Volume * 100:F0} of 100{(before.IsMuted ? ", MUTED" : "")}, {before.Rate} Hz"));
+                    Thread.Sleep(1000);
+                    var peak = peakOf(sound: before.Stop());
+                    Console.WriteLine(FormattableString.Invariant($"before the song: peak {peak:F4}{(peak > 0.0005f ? ", ANOTHER SOUND PLAYS" : "")}"));
+                }
                 using var sound = new PCSound();
-                Console.WriteLine(FormattableString.Invariant($"speaker: {sound.Name}, volume {sound.Volume * 100:F0} of 100{(sound.IsMuted ? ", MUTED" : "")}, {sound.Rate} Hz"));
                 Thread.Sleep(500);
                 if (!synth.Play(path: song)) { throw new InvalidOperationException("the song can not be played."); }
                 Thread.Sleep(SECONDS * 1000 + 500);
@@ -73,9 +78,15 @@ namespace MidiPlayer.Check {
             }
         }
 
+        static float peakOf(float[] sound) {
+            var peak = 0f;
+            foreach (var value in sound) { peak = Math.Max(peak, Math.Abs(value)); }
+            return peak;
+        }
+
         // the song as it should be, made with no speaker.
         static float[] render(string font, string song) {
-            using var synth = new Synth(has_driver: false);
+            using var synth = new Synth(has_driver: false, has_chorus: false);
             if (!synth.OpenSoundFont(path: font)) { throw new InvalidOperationException("the sound font can not be used."); }
             if (!synth.Play(path: song)) { throw new InvalidOperationException("the song can not be used."); }
             var (left, right, whole) = (new float[PART], new float[PART], new float[SYNTH_RATE * SECONDS]);

@@ -33,6 +33,9 @@ namespace MidiPlayer.Check {
 
         const double WINDOW_SECONDS = 0.01;
         const int MAX_LAG = 400; // windows
+        const int SMOOTH = 2; // windows on each side: two notes that beat, and the edge of a window, are no difference
+        const int PARTS = 4;
+        const int PART_LAG = 30; // windows on each side of the lag of the whole
         const float SILENCE = 0.0005f; // of the top: about -66 dB
         const double LIKENESS_WANTED = 0.95;
         const double BAND_WANTED_DB = 3;
@@ -72,6 +75,16 @@ namespace MidiPlayer.Check {
         public int LagMilliseconds { get; private set; }
 
         /// <summary>
+        /// the lag of each quarter: it goes up when the PC plays too slow, or has lost time.
+        /// </summary>
+        public IReadOnlyList<int> PartLagsMilliseconds { get; private set; } = Array.Empty<int>();
+
+        /// <summary>
+        /// how much louder each quarter is: the same in all, when nothing on the way changes the volume.
+        /// </summary>
+        public IReadOnlyList<double> PartGainsDB { get; private set; } = Array.Empty<double>();
+
+        /// <summary>
         /// how much louder what was heard is.
         /// </summary>
         public double GainDB { get; private set; }
@@ -105,10 +118,11 @@ namespace MidiPlayer.Check {
             }
             var heard_loud = loudnessOf(sound: heard, rate: heard_rate);
             var song_loud = loudnessOf(sound: song, rate: song_rate);
+            var (heard_smooth, song_smooth) = (smoothOf(loudness: heard_loud), smoothOf(loudness: song_loud));
             var lag = 0;
             result.Likeness = -1;
             for (var i = 0; i <= Math.Min(MAX_LAG, heard_loud.Length - song_loud.Length / 2); i++) {
-                var likeness = likenessOf(heard: heard_loud, song: song_loud, lag: i);
+                var likeness = likenessOf(heard: heard_smooth, song: song_smooth, lag: i);
                 if (likeness > result.Likeness) { (result.Likeness, lag) = (likeness, i); }
             }
             var many = Math.Min(song_loud.Length, heard_loud.Length - lag);
@@ -116,6 +130,7 @@ namespace MidiPlayer.Check {
             var gain = Math.Sqrt(energyOf(loudness: heard_loud, from: lag, many: many) / Math.Max(energyOf(loudness: song_loud, from: 0, many: many), double.Epsilon));
             result.GainDB = dB(power: gain * gain);
             result.GapMilliseconds = (int) Math.Round(gapOf(heard: heard_loud, song: song_loud, lag: lag, many: many, gain: gain) * WINDOW_SECONDS * 1000);
+            result.lookAtParts(heard: heard_smooth, song: song_smooth, lag: lag, many: many);
             var bands = new List<double>();
             foreach (var band in BANDS) {
                 var wanted = powerOf(sound: song, rate: song_rate, from: 0, seconds: many * WINDOW_SECONDS, band: band);
@@ -138,7 +153,26 @@ namespace MidiPlayer.Check {
         public override string ToString() {
             var c = CultureInfo.InvariantCulture;
             var bands = string.Join("/", new List<double>(BandsDB).ConvertAll(x => x.ToString("F1", c)));
-            return $"{(IsGood ? "OK" : "NG")} peak={Peak.ToString("F3", c)} likeness={Likeness.ToString("F3", c)} lag_ms={LagMilliseconds} gain_db={GainDB.ToString("F1", c)} gap_ms={GapMilliseconds} bands_db={bands}{(IsGood ? "" : " reason=" + Reason)}";
+            return $"{(IsGood ? "OK" : "NG")} peak={Peak.ToString("F3", c)} likeness={Likeness.ToString("F3", c)} lag_ms={LagMilliseconds} gain_db={GainDB.ToString("F1", c)} gap_ms={GapMilliseconds} bands_db={bands} part_lags_ms={string.Join("/", PartLagsMilliseconds)} part_gains_db={string.Join("/", new List<double>(PartGainsDB).ConvertAll(x => x.ToString("F1", c)))}{(IsGood ? "" : " reason=" + Reason)}";
+        }
+
+        ///////////////////////////////////////////////////////////////////////////////////////////////
+        // private Methods [verb, verb phrases]
+
+        void lookAtParts(double[] heard, double[] song, int lag, int many) {
+            var (lags, gains) = (new List<int>(), new List<double>());
+            var size = many / PARTS;
+            for (var from = 0; size > 0 && from + size <= many; from += size) {
+                var part = song[from..(from + size)];
+                var (best, best_lag) = (-2.0, lag);
+                for (var i = Math.Max(lag - PART_LAG, 0); i <= lag + PART_LAG && from + i + size <= heard.Length; i++) {
+                    var likeness = likenessOf(heard: heard, song: part, lag: from + i);
+                    if (likeness > best) { (best, best_lag) = (likeness, i); }
+                }
+                lags.Add((int) Math.Round(best_lag * WINDOW_SECONDS * 1000));
+                gains.Add(dB(power: energyOf(loudness: heard, from: from + best_lag, many: size) / Math.Max(energyOf(loudness: part, from: 0, many: size), 1e-12)));
+            }
+            (PartLagsMilliseconds, PartGainsDB) = (lags, gains);
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
@@ -156,6 +190,15 @@ namespace MidiPlayer.Check {
                 loudness[i] = Math.Sqrt(sum / (to - from));
             }
             return loudness;
+        }
+
+        static double[] smoothOf(double[] loudness) {
+            var smooth = new double[loudness.Length];
+            for (var i = 0; i < smooth.Length; i++) {
+                var (from, to) = (Math.Max(i - SMOOTH, 0), Math.Min(i + SMOOTH, smooth.Length - 1));
+                smooth[i] = Math.Sqrt(energyOf(loudness: loudness, from: from, many: to - from + 1) / (to - from + 1));
+            }
+            return smooth;
         }
 
         static double energyOf(double[] loudness, int from, int many) {

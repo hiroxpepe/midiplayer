@@ -74,9 +74,10 @@ namespace MidiPlayer {
         // Constructor
 
         /// <summary>
-        /// with no driver nothing is heard, and `Render` gives the sound.
+        /// with no driver nothing is heard, and `Render` gives the sound. the chorus is not the same from one time to the
+        /// next, so it is taken away only to put two sounds side by side.
         /// </summary>
-        public Synth(bool has_driver = true) {
+        public Synth(bool has_driver = true, bool has_chorus = true) {
             for (var i = 0; i < CHANNEL_COUNT; i++) { _channels[i] = new Channel(); }
             _callback = handleEvent;
             _setting = new_fluid_settings();
@@ -84,6 +85,7 @@ namespace MidiPlayer {
             if (_synth.IsZero()) { throw new InvalidOperationException("FluidSynth gives no synth."); }
             _reader = new SoundFontReader(setting: _setting, synth: _synth);
             fluid_synth_set_gain(_synth, SYNTH_GAIN);
+            if (!has_chorus) { fluid_synth_set_chorus_on(_synth, 0); }
             if (!has_driver) { return; }
             _driver = new_fluid_audio_driver(_setting, _synth);
             if (_driver.IsZero()) { Log.Error("no way out for the sound."); }

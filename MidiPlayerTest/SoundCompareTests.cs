@@ -23,6 +23,22 @@ namespace MidiPlayerTest.Check {
         }
 
         [Test]
+        public void ASongThatIsSlowIsBadAndTheLagsSayIt() {
+            var song = heardOf(seconds_before: 0.5, volume: 1);
+            var slow = Enumerable.Range(0, song.Length).Select(i => song[(int) (i * 0.98)]).ToArray();
+            var result = SoundCompare.Of(slow, PC_RATE, songOf(SONG_RATE), SONG_RATE);
+            Assert.That(result.IsGood, Is.False, result.ToString());
+            Assert.That(result.PartLagsMilliseconds, Is.Ordered);
+            Assert.That(result.PartLagsMilliseconds.Last() - result.PartLagsMilliseconds.First(), Is.GreaterThan(40));
+        }
+
+        [Test]
+        public void ASongUnderAnotherOneIsBad() {
+            var (heard, other) = (heardOf(seconds_before: 0.5, volume: 1), heardOf(seconds_before: 0.5, volume: 1).Reverse().ToArray());
+            Assert.That(SoundCompare.Of(heard.Zip(other, (x, y) => x + y).ToArray(), PC_RATE, songOf(SONG_RATE), SONG_RATE).IsGood, Is.False);
+        }
+
+        [Test]
         public void NothingHeardIsBad() {
             var result = SoundCompare.Of(new float[PC_RATE * 6], PC_RATE, songOf(SONG_RATE), SONG_RATE);
             Assert.That((result.IsGood, result.Reason), Is.EqualTo((false, "no sound came out")));

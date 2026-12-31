@@ -107,14 +107,16 @@ namespace MidiPlayer.Check {
         /// ends the hearing and gives all of it, in one channel.
         /// </summary>
         public float[] Stop() {
-            _is_wanted = false;
-            _thread.Join();
-            _client.Stop();
+            if (_is_wanted) {
+                _is_wanted = false;
+                _thread.Join();
+                _client.Stop();
+            }
             return _heard.ToArray();
         }
 
         public void Dispose() {
-            if (_is_wanted) { Stop(); }
+            Stop();
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
