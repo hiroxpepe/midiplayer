@@ -176,8 +176,8 @@ namespace NativeFuncs {
         static IntPtr resolve(string name, Assembly assembly, DllImportSearchPath? path) {
             if (name != LIBLARY) { return IntPtr.Zero; }
             if (OperatingSystem.IsWindows()) {
-                // the files that the library needs are in the same folder.
-                return NativeLibrary.Load(libraryName: Path.Combine(AppContext.BaseDirectory, "libs", "libfluidsynth-2.dll"), assembly: assembly, searchPath: DllImportSearchPath.UseDllDirectoryForDependencies);
+                // what the library needs is in the same folder and in that of the system: with the first alone, Windows does not look in the second.
+                return NativeLibrary.Load(libraryName: Path.Combine(AppContext.BaseDirectory, "libs", "libfluidsynth-2.dll"), assembly: assembly, searchPath: DllImportSearchPath.UseDllDirectoryForDependencies | DllImportSearchPath.SafeDirectories);
             }
             return NativeLibrary.Load(libraryName: OperatingSystem.IsAndroid() ? "libfluidsynth.so" : "libfluidsynth.so.3", assembly: assembly, searchPath: path);
         }

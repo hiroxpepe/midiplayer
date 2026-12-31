@@ -13,7 +13,8 @@ namespace MidiPlayerTest {
 #nullable enable
 
         string _font = "", _other = "", _song = "";
-        Synth _synth = null!;
+        Synth? _made;
+        Synth _synth => _made!;
         readonly float[] _left = new float[441], _right = new float[441];   // 10 ms
 
         [SetUp]
@@ -24,12 +25,13 @@ namespace MidiPlayerTest {
             _song = Write("song.mid", Song(
                 Track(Name("Lead"), new byte[] { 0, 0xC1, 5 }, new byte[] { 96, 0x91, 69, 100 }, new byte[] { 0x83, 0x60, 0x81, 69, 0 }),
                 Track(Name("Drum"), new byte[] { 0, 0x99, 60, 100 }, new byte[] { 48, 60, 0 })));
-            _synth = new Synth(has_driver: false);
+            _made = new Synth(has_driver: false);
         }
 
         [TearDown]
         public void TearDown() {
-            _synth.Dispose();
+            _made?.Dispose();
+            _made = null;
             foreach (var path in new[] { _font, _other, _song }) { File.Delete(path); }
         }
 
