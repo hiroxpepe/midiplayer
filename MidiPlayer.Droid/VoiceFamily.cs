@@ -33,6 +33,7 @@ namespace MidiPlayer.Droid {
         // Const [nouns]
 
         const int SIZE = 8;
+        const int SECOND_DRUM_BANK = 120; // by GM2: the same kits as in bank 128
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
         // private static Fields
@@ -67,7 +68,7 @@ namespace MidiPlayer.Droid {
             for (var i = 0; i < (is_drum ? 1 : NAMES.Length); i++) {
                 var list = new List<Voice>();
                 foreach (var voice in voices) {
-                    if (voice.IsDrum == is_drum && (is_drum || voice.Program / SIZE == i)) { list.Add(voice); }
+                    if (is_drum ? voice.IsDrum : !voice.IsDrum && voice.Bank != SECOND_DRUM_BANK && voice.Program / SIZE == i) { list.Add(voice); }
                 }
                 list.Sort((x, y) => x.Program != y.Program ? x.Program.CompareTo(y.Program) : x.Bank.CompareTo(y.Bank));
                 if (list.Count > 0) { families.Add(new VoiceFamily(name: is_drum ? "DRUM KITS" : NAMES[i], voices: list)); }

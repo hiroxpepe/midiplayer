@@ -25,7 +25,7 @@ namespace MidiPlayerTest.Convention {
     /// the rules in ConventionRules are pure and path free.
     ///
     /// PORTING: change TARGET_DIRS and this works in any C# repo. MidiPlayer.Win64 is
-    /// left out: its window is of 2022, and another one takes its place.
+    /// left out: its window is of 2022, and it is kept as it is.
     /// </summary>
     static class ConventionScan
     {
@@ -35,6 +35,7 @@ namespace MidiPlayerTest.Convention {
             "MidiPlayer.FluidSynth",
             "MidiPlayer.Droid",
             "MidiPlayer.Check",
+            "MidiPlayer.Sample",
         };
 
         // The build output.

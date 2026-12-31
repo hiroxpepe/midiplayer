@@ -114,6 +114,14 @@ namespace MidiPlayerTest.Droid {
         }
 
         [Test]
+        public void TheDrumsOfAnotherBankAreNoBass() {
+            // some sound fonts have their kits in bank 120 too, by the rule of GM2.
+            var voices = new[] { new Voice(0, 32, "Bass"), new Voice(8, 33, "Wide Bass"), new Voice(120, 32, "Jazz Kit"), new Voice(128, 32, "Jazz Kit") };
+            Assert.That(VoiceFamily.ListOf(voices, is_drum: false).Single().Voices.Select(x => x.Name), Is.EqualTo(new[] { "Bass", "Wide Bass" }));
+            Assert.That(VoiceFamily.ListOf(voices, is_drum: true).Single().Voices.Select(x => x.Bank), Is.EqualTo(new[] { 128 }));
+        }
+
+        [Test]
         public void ALongListGoesWithTheFingerAndPicksNothing() {
             tap("PLAY");
             run(0.1);

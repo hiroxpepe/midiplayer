@@ -27,6 +27,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\MidiPlayer.FluidSynth\MidiPlayer.FluidSynth.csproj" />
+    <ProjectReference Include="..\MidiPlayer.Sample\MidiPlayer.Sample.csproj" />
     <ProjectReference Include="..\MidiPlayer.Check\MidiPlayer.Check.csproj" />
     <ProjectReference Include="..\MidiPlayer.Midi\MidiPlayer.Midi.csproj" />
   </ItemGroup>
