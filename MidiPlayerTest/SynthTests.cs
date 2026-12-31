@@ -130,6 +130,14 @@ namespace MidiPlayerTest {
         }
 
         [Test]
+        public void TheWayOutForTheSoundIsNotOpenedBeforeASongPlays() {
+            // it was opened with the app: a noise was heard on the phone while the sound font was on its way.
+            using var synth = new Synth();
+            synth.OpenSoundFont(_font);
+            Assert.That(synth.DriverTries, Is.EqualTo(0));
+        }
+
+        [Test]
         public void AMutedChannelIsSilentAtOnceAndComesBackWithItsNextNote() {
             var song = Write("two.mid", Song(Track(
                 new byte[] { 0, 0x91, 69, 100 }, new byte[] { 0x87, 0x40, 0x81, 69, 0 },            // 0 to 1 second

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- three tracks, and the white one is picked. the 288 in the middle is the most that a phone shows. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="432" android:viewportHeight="432">
+    <path android:fillColor="#1E1F21" android:pathData="M137.2,208.5L174.0,208.5Q180.4,208.5 179.1,215.0L164.0,290.4Q162.8,296.8 156.3,296.8L119.5,296.8Q113.1,296.8 114.4,290.4L129.4,215.0Q130.7,208.5 137.2,208.5Z" />
+    <path android:fillColor="#1E1F21" android:pathData="M218.3,138.6L255.1,138.6Q261.5,138.6 260.3,145.0L231.2,290.4Q229.9,296.8 223.5,296.8L186.7,296.8Q180.2,296.8 181.5,290.4L210.6,145.0Q211.9,138.6 218.3,138.6Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M278.1,175.4L314.9,175.4Q321.3,175.4 320.1,181.8L298.4,290.4Q297.1,296.8 290.6,296.8L253.8,296.8Q247.4,296.8 248.7,290.4L270.4,181.8Q271.7,175.4 278.1,175.4Z" />
+</vector>

@@ -67,6 +67,8 @@ namespace MidiPlayer {
 
         readonly SoundFontReader _reader;
 
+        readonly bool _has_driver;
+
         IntPtr _setting;
 
         IntPtr _synth;
@@ -97,9 +99,7 @@ namespace MidiPlayer {
             _reader = new SoundFontReader(setting: _setting, synth: _synth);
             fluid_synth_set_gain(_synth, SYNTH_GAIN);
             if (!has_chorus) { fluid_synth_set_chorus_on(_synth, 0); }
-            if (!has_driver) { return; }
-            _driver = new_fluid_audio_driver(_setting, _synth);
-            if (_driver.IsZero()) { Log.Error("no way out for the sound."); }
+            _has_driver = has_driver;
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
@@ -179,6 +179,7 @@ namespace MidiPlayer {
                     Log.Error($"not a midi file: {path}");
                     return false;
                 }
+                openDriver();
                 var player = new_fluid_player(_synth);
                 fluid_player_set_playback_callback(player, _callback, _synth);
                 if (fluid_player_add_mem(player, data, (nuint) data.Length) != FLUID_OK || fluid_player_play(player) != FLUID_OK) {
@@ -298,6 +299,11 @@ namespace MidiPlayer {
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
+        // internal Properties [noun, noun phrase, adjective]
+
+        internal int DriverTries { get; private set; }
+
+        ///////////////////////////////////////////////////////////////////////////////////////////////
         // internal Methods [verb, verb phrases]
 
         /// <summary>
@@ -318,6 +324,15 @@ namespace MidiPlayer {
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
         // private Methods [verb, verb phrases]
+
+        // with the first song, and not before: a load of a sound font holds the library for seconds, and an open way out has no sound to give then.
+        void openDriver() {
+            if (!_has_driver || !_driver.IsZero()) { return; }
+            DriverTries++;
+            var from = Environment.TickCount64;
+            _driver = new_fluid_audio_driver(_setting, _synth);
+            if (_driver.IsZero()) { Log.Error("no way out for the sound."); } else { Log.Info($"opened the way out for the sound in {Environment.TickCount64 - from} ms."); }
+        }
 
         // on the thread of the sound: it takes no lock and makes nothing on the heap.
         int handleEvent(IntPtr data, IntPtr evt) {

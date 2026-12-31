@@ -9,9 +9,9 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <RootNamespace>MidiPlayer.Droid</RootNamespace>
     <AssemblyName>MidiPlayer.Droid</AssemblyName>
-    <ApplicationId>com.studio.meowtoon.midiplayer</ApplicationId>
-    <ApplicationVersion>3</ApplicationVersion>
-    <ApplicationDisplayVersion>2.1</ApplicationDisplayVersion>
+    <ApplicationId>com.meowtoon.midiplayer</ApplicationId>
+    <ApplicationVersion>4</ApplicationVersion>
+    <ApplicationDisplayVersion>2.2</ApplicationDisplayVersion>
     <AndroidManifest>Properties\AndroidManifest.xml</AndroidManifest>
     <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
   </PropertyGroup>

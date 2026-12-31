@@ -112,7 +112,7 @@ namespace MidiPlayer {
 
             const string WIN64_PATH = "conf\\app_conf.json";//"conf\\app_conf.json";
 
-            const string ANDROID_PATH = "storage/emulated/0/Android/data/com.studio.meowtoon.midiplayer/files/app_conf.json";
+            const string ANDROID_PATH = "storage/emulated/0/Android/data/com.meowtoon.midiplayer/files/app_conf.json";
 
             ///////////////////////////////////////////////////////////////////////////////////////////
             // Properties [noun, noun phrase, adjective] 

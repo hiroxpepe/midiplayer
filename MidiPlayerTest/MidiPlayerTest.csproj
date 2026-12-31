@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <Content Include="..\MidiPlayer.Win64\libs\*.dll" Link="libs\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\MidiPlayer.Droid\Resources\**\ic_launcher*.xml" Link="icon\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
