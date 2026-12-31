@@ -1,116 +1,137 @@
-﻿
-using Microsoft.VisualStudio.TestTools.UnitTesting;
-using static Microsoft.VisualStudio.TestTools.UnitTesting.Assert;
+
 using System;
-using System.ComponentModel;
-using System.Threading.Tasks;
-using static System.Threading.Thread;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
 
 using MidiPlayer;
+using static MidiPlayerTest.TestFiles;
 
 namespace MidiPlayerTest {
-    [TestClass()]
+    [TestFixture]
     public class SynthTests {
 #nullable enable
-        [TestMethod()]
-        public void GetBankTest1() {
-            var result = Synth.GetBank(0);
-            AreEqual(0, result);
+
+        string _font = "", _other = "", _song = "";
+        Synth _synth = null!;
+        readonly float[] _left = new float[441], _right = new float[441];   // 10 ms
+
+        [SetUp]
+        public void SetUp() {
+            _font = Write("one.sf2", SoundFont((0, 0, "Piano"), (0, 5, "Lead"), (128, 0, "Drums")));
+            _other = Write("two.sf2", SoundFont((0, 0, "Other Piano"), (0, 5, "Other Lead"), (128, 0, "Other Drums")));
+            // channel 2 holds one note from 0.1 to 0.6 seconds; the drum has one at 0.
+            _song = Write("song.mid", Song(
+                Track(Name("Lead"), new byte[] { 0, 0xC1, 5 }, new byte[] { 96, 0x91, 69, 100 }, new byte[] { 0x83, 0x60, 0x81, 69, 0 }),
+                Track(Name("Drum"), new byte[] { 0, 0x99, 60, 100 }, new byte[] { 48, 60, 0 })));
+            _synth = new Synth(has_driver: false);
         }
 
-        [TestMethod()]
-        public void GetBankTest2() {
-            var result = Synth.GetBank(7);
-            AreEqual(128, result);
+        [TearDown]
+        public void TearDown() {
+            _synth.Dispose();
+            foreach (var path in new[] { _font, _other, _song }) { File.Delete(path); }
         }
 
-        [TestMethod()]
-        public void GetProgramTest1() {
-            var result = Synth.GetProgram(1);
-            AreEqual(58, result);
+        [Test]
+        public void ASongIsHeardAndEnds() {
+            Assert.That(_synth.OpenSoundFont(_font), Is.True);
+            Assert.That(_synth.Play(_song), Is.True);
+            Assert.That(peakOf(seconds: 0.3), Is.GreaterThan(0.01f));
+            Assert.That((_synth.IsPlaying, _synth.IsEnded), Is.EqualTo((true, false)));
+            Assert.That(_synth.Tick, Is.InRange(200, 400));
+            Assert.That(_synth.TotalTicks, Is.EqualTo(576));
+            peakOf(seconds: 3);   // the library lets the last notes ring for up to 2 seconds before it says the end
+            Assert.That((_synth.IsPlaying, _synth.IsEnded), Is.EqualTo((false, true)));
         }
 
-        [TestMethod()]
-        public void GetProgramTest2() {
-            var result = Synth.GetProgram(8);
-            AreEqual(16, result);
+        [Test]
+        public void EachChannelSaysItsVoiceAndIfItSounds() {
+            _synth.OpenSoundFont(_font);
+            _synth.Play(_song);
+            peakOf(seconds: 0.02);
+            Assert.That((_synth.IsSounding(1), _synth.IsSounding(9)), Is.EqualTo((false, true)));
+            peakOf(seconds: 0.28);
+            Assert.That((_synth.IsSounding(1), _synth.IsSounding(9)), Is.EqualTo((true, false)));
+            Assert.That((_synth.VoiceOf(1), _synth.BankOf(1), _synth.ProgramOf(1)), Is.EqualTo(("Lead", 0, 5)));
+            Assert.That((_synth.VoiceOf(9), _synth.BankOf(9)), Is.EqualTo(("Drums", 128)));
+            peakOf(seconds: 0.4);
+            Assert.That(_synth.IsSounding(1), Is.False);
         }
 
-        [TestMethod()]
-        public void GetVoiceTest1() {
-            var result = Synth.GetVoice(1);
-            AreEqual("Tuba", result);
+        [Test]
+        public void ASoundFontCanBeChangedWhileASongPlays() {
+            _synth.OpenSoundFont(_font);
+            _synth.Play(_song);
+            peakOf(seconds: 0.3);
+            var tick = _synth.Tick;
+            Assert.That(_synth.OpenSoundFont(_other), Is.True);
+            Assert.That(_synth.VoiceOf(1), Is.EqualTo("Other Lead"));
+            Assert.That(_synth.SoundFontPath, Is.EqualTo(_other));
+            Assert.That((_synth.IsPlaying, _synth.Tick), Is.EqualTo((true, tick)));
         }
 
-        [TestMethod()]
-        public void GetVoiceTest2() {
-            var result = Synth.GetVoice(8);
-            AreEqual("Power Kit", result);
+        [Test]
+        public void ANoteIsMadeOneTimeAlone() {
+            // the player of 2022 gave each event to the synth two times: both notes were heard.
+            _synth.OpenSoundFont(_font);
+            _synth.Play(_song);
+            peakOf(seconds: 0.3);
+            Assert.That(_synth.VoiceCount, Is.EqualTo(1));
         }
 
-        [TestMethod()]
-        public void GetVoiceTest3() {
-            var result = Synth.GetVoice(4);
-            AreEqual("Warm Pad", result);
+        [Test]
+        public void AFileThatCanNotBeUsedIsSaidAndTheOldOneStays() {
+            Assert.That(_synth.Play(_song), Is.False, "no sound font yet");
+            _synth.OpenSoundFont(_font);
+            Assert.That(_synth.OpenSoundFont(_song), Is.False);
+            Assert.That(_synth.SoundFontPath, Is.EqualTo(_font));
+            Assert.That(_synth.Play(_font), Is.False);
+            Assert.That(_synth.Play(_song), Is.True);
         }
 
-        [TestMethod()]
-        public void GetTrackNameTest1() {
-            var result = Synth.GetTrackName(0);
-            AreEqual("Cmon", result);
+        [Test]
+        public void ASongCanBeStoppedAndPlayedAgain() {
+            _synth.OpenSoundFont(_font);
+            _synth.Play(_song);
+            peakOf(seconds: 0.3);
+            _synth.Stop();
+            Assert.That((_synth.IsPlaying, _synth.IsEnded, _synth.IsSounding(1)), Is.EqualTo((false, false, false)));
+            peakOf(seconds: 3);
+            Assert.That(peakOf(seconds: 0.2), Is.LessThan(0.001f));
+            _synth.Play(_song);
+            Assert.That(peakOf(seconds: 0.3), Is.GreaterThan(0.01f));
         }
 
-        [TestMethod()]
-        public void GetTrackNameTest2() {
-            var result = Synth.GetTrackName(6);
-            AreEqual("Bass", result);
+        [Test]
+        public void NothingIsMadeOnTheHeapWhileASongPlays() {
+            _synth.OpenSoundFont(_font);
+            _synth.Play(_song);
+            peakOf(seconds: 0.05);
+            look();
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 70; i++) {
+                _synth.Render(_left, _right);
+                look();
+            }
+            Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.EqualTo(0));
         }
 
-        [TestMethod()]
-        public void GetTrackNameTest3() {
-            var result = Synth.GetTrackName(7);
-            AreEqual("Drum OverTop", result);
-        }
-
-        [TestInitialize]
-        public void TestInitialize() {
-            Synth.SoundFontPath = "../data/OmegaGMGS2.sf2";
-            Synth.MidiFilePath = "../data/Cmon_v1.mid";
-            Synth.Playbacking += (IntPtr data, IntPtr evt) => {
-                return Synth.HandleEvent(data, evt);
-            };
-            Synth.Started += () => {
-            };
-            Synth.Ended += () => {
-            };
-            Synth.Updated += (object sender, PropertyChangedEventArgs e) => {
-            };
-            playSong();
-            Sleep(3000);
-        }
-
-        [TestCleanup]
-        public void TestCelean() {
-            stopSong();
-        }
-
-        ///////////////////////////////////////////////////////////////////////////////////////////////
-        // private Methods [verb, verb phrases]
-
-        async void playSong() {
-            try {
-                await Task.Run(() => Synth.Start());
-            } catch (Exception ex) {
-                Log.Error(ex.Message);
+        // what a window asks in each frame.
+        void look() {
+            for (var i = 0; i < Synth.CHANNEL_COUNT; i++) {
+                _synth.IsSounding(i);
+                _synth.VoiceOf(i);
             }
         }
 
-        async void stopSong() {
-            try {
-                await Task.Run(() => Synth.Stop());
-            } catch (Exception ex) {
-                Log.Error(ex.Message);
+        float peakOf(double seconds) {
+            var peak = 0f;
+            for (var i = 0; i < Math.Round(seconds * 100); i++) {
+                _synth.Render(_left, _right);
+                peak = Math.Max(peak, _left.Max(x => Math.Abs(x)));
             }
+            return peak;
         }
     }
 }

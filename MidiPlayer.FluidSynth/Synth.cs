@@ -1,4 +1,4 @@
-﻿/*
+/*
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 2 of the License, or
@@ -14,583 +14,279 @@
  */
 
 using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Linq;
-using System.Threading.Tasks;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading;
 
 using static NativeFuncs.Fluidsynth;
-using void_ptr = System.IntPtr;
-using fluid_settings_t = System.IntPtr;
-using fluid_synth_t = System.IntPtr;
-using fluid_audio_driver_t = System.IntPtr;
-using fluid_player_t = System.IntPtr;
-using fluid_midi_event_t = System.IntPtr;
-using MidiPlayer.Midi;
-using MidiPlayer.SoundFont;
 
 namespace MidiPlayer {
     /// <summary>
-    /// the synth class.
+    /// one sound font, and the song that plays on it. nothing is made on the heap while a song plays: what a
+    /// window shows is asked for by the window, and no event is sent to it.
     /// </summary>
     /// <author>
     /// h.adachi (STUDIO MeowToon)
     /// </author>
-    public class Synth {
+    public sealed class Synth : IDisposable {
 #nullable enable
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
         // Const [nouns]
 
+        public const int CHANNEL_COUNT = 16;
+
         const float SYNTH_GAIN = 0.5f;
 
-        const int MIDI_TRACK_BASE = 0;
-        const int MIDI_TRACK_COUNT = 16;
-
-        const int NOTE_ON = 144;
         const int NOTE_OFF = 128;
+        const int NOTE_ON = 144;
         const int PROGRAM_CHANGE = 192;
         const int CONTROL_CHANGE = 176;
 
         const int BANK_SELECT_MSB = 0;
         const int BANK_SELECT_LSB = 32;
-        const int VOLUME_MSB = 7;
-        const int PAN_MSB = 10;
-
-        const int MUTE_VOLUME = 0;
-        const int TO_ONE_BASED = 1;
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // static Fields [nouns, noun phrases]
+        // Fields [nouns, noun phrases]
 
-        static fluid_settings_t _setting = IntPtr.Zero;
+        // the callback takes none of the two. the first is taken before the second.
+        readonly object _lock = new(); // a load holds it for long, so a window only tries to take it
 
-        static fluid_synth_t _synth = IntPtr.Zero;
+        readonly object _player_lock = new(); // held for a moment alone
 
-        static fluid_player_t _player = IntPtr.Zero;
+        readonly handle_midi_event_func_t _callback; // held here, since the library alone holds no object
 
-        static fluid_audio_driver_t _adriver = IntPtr.Zero;
+        readonly Channel[] _channels = new Channel[CHANNEL_COUNT];
 
-        static handle_midi_event_func_t _event_callback;
+        IntPtr _setting;
 
-        static Func<IntPtr, IntPtr, int> _on_playbacking;
+        IntPtr _synth;
 
-        static Action _on_started;
+        IntPtr _player;
 
-        static Action _on_ended;
+        IntPtr _driver;
 
-        static PropertyChangedEventHandler _on_updated;
-
-        static string _sound_font_path = string.Empty;
-
-        static string _midi_file_path = string.Empty;
-
-        static SoundFontInfo _sound_font_info;
-
-        static StandardMidiFile _standard_midi_file;
-
-        static bool _ready = false;
-
-        static bool _stopping = false;
+        int _sound_font_id = FLUID_FAILED;
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // static Constructor
+        // Constructor
 
-        static Synth() {
-            _on_playbacking += (void_ptr data, fluid_midi_event_t evt) => {
-                var type = fluid_midi_event_get_type(evt);
-                var channel = fluid_midi_event_get_channel(evt);
-                var control = fluid_midi_event_get_control(evt);
-                var value = fluid_midi_event_get_value(evt);
-                var program = fluid_midi_event_get_program(evt);
-                if (type != NOTE_ON && type != NOTE_OFF) { // not note on or note off
-                    //Log.Debug($"type: {type} channel: {channel} control: {control} value: {value} program: {program}");
-                }
-                Task.Run(() => {
-                    if (type == NOTE_ON) { // NOTE_ON = 144
-                        Multi.ApplyNoteOn(channel);
-                    } else if (type == NOTE_OFF) { // NOTE_OFF = 128
-                        Multi.ApplyNoteOff(channel);
-                    } else if (type == PROGRAM_CHANGE) { // PROGRAM_CHANGE = 192
-                        Multi.ApplyProgramChange(channel, program);
-                    } else if (type == CONTROL_CHANGE) { // CONTROL_CHANGE = 176
-                        Multi.ApplyControlChange(channel, control, value);
-                    }
-                });
-                Enumerable.Range(start: MIDI_TRACK_BASE, count: MIDI_TRACK_COUNT).ToList().ForEach(track_index => {
-                    var event_data = EventQueue.Dequeue(track_index);
-                    if (event_data is not null) {
-                        fluid_synth_program_change(_synth, event_data.Channel, event_data.Program);
-                        fluid_synth_cc(_synth, event_data.Channel, (int) ControlChange.Pan, event_data.Pan);
-                        if (event_data.Mute) {
-                            fluid_synth_cc(_synth, event_data.Channel, (int) ControlChange.Volume, MUTE_VOLUME);
-                        } else {
-                            fluid_synth_cc(_synth, event_data.Channel, (int) ControlChange.Volume, event_data.Volume);
-                        }
-                        Task.Run(() => {
-                            Multi.ApplyProgramChange(event_data.Channel, event_data.Program);
-                        });
-                    }
-                });
-                return fluid_synth_handle_midi_event(data, evt);
-            };
+        /// <summary>
+        /// with no driver nothing is heard, and `Render` gives the sound.
+        /// </summary>
+        public Synth(bool has_driver = true) {
+            for (var i = 0; i < CHANNEL_COUNT; i++) { _channels[i] = new Channel(); }
+            _callback = handleEvent;
+            _setting = new_fluid_settings();
+            _synth = new_fluid_synth(_setting);
+            if (_synth.IsZero()) { throw new InvalidOperationException("FluidSynth gives no synth."); }
+            fluid_synth_set_gain(_synth, SYNTH_GAIN);
+            if (!has_driver) { return; }
+            _driver = new_fluid_audio_driver(_setting, _synth);
+            if (_driver.IsZero()) { Log.Error("no way out for the sound."); }
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // static Properties [noun, noun phrase, adjective] 
+        // Properties [noun, noun phrase, adjective] 
 
-        public static string SoundFontPath {
-            get => _sound_font_path;
-            set {
-                _sound_font_path = value;
-                _sound_font_info = new SoundFontInfo(_sound_font_path);
-                Log.Info("Synth set soundFontPath.");
-            }
+        public string SoundFontPath { get; private set; } = string.Empty;
+
+        public bool IsPlaying {
+            get { lock (_player_lock) { return !_player.IsZero() && fluid_player_get_status(_player) == FLUID_PLAYER_PLAYING; } }
         }
 
-        public static string MidiFilePath {
-            get => _midi_file_path;
-            set {
-                _midi_file_path = value;
-                _standard_midi_file = new StandardMidiFile(_midi_file_path);
-                Log.Info("Synth set midiFilePath.");
-            }
+        /// <summary>
+        /// the song came to its end by itself.
+        /// </summary>
+        public bool IsEnded {
+            get { lock (_player_lock) { return !_player.IsZero() && fluid_player_get_status(_player) > FLUID_PLAYER_PLAYING; } }
         }
 
-        public static List<int> MidiChannelList {
-            get => _standard_midi_file.MidiChannelList;
+        public int Tick {
+            get { lock (_player_lock) { return _player.IsZero() ? 0 : fluid_player_get_current_tick(_player); } }
         }
 
-        public static int TrackCount {
-            get => _standard_midi_file.TrackCount;
+        public int TotalTicks {
+            get { lock (_player_lock) { return _player.IsZero() ? 0 : fluid_player_get_total_ticks(_player); } }
         }
 
-        public static bool Playing {
-            get => _ready;
-        }
-
-        ///////////////////////////////////////////////////////////////////////////////////////////////
-        // static Events [verb, verb phrase] 
-
-        public static event Func<IntPtr, IntPtr, int> Playbacking {
-            add {
-                _on_playbacking += value;
-                _event_callback = new handle_midi_event_func_t(_on_playbacking);
-            }
-            remove => _on_playbacking -= value;
-        }
-
-        public static event Action Started {
-            add => _on_started += value;
-            remove => _on_started -= value;
-        }
-
-        public static event Action Ended {
-            add => _on_ended += value;
-            remove => _on_ended -= value;
-        }
-
-        public static event PropertyChangedEventHandler Updated {
-            add => _on_updated += value;
-            remove => _on_updated -= value;
+        /// <summary>
+        /// the voices of the synth that sound now.
+        /// </summary>
+        public int VoiceCount {
+            get => fluid_synth_get_active_voice_count(_synth);
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // public static Methods [verb, verb phrases]
+        // public Methods [verb, verb phrases]
 
-        public static void Init() {
-            try {
-                if (!SoundFontPath.HasValue() || !MidiFilePath.HasValue()) {
-                    Log.Warn("no sound font or no midi file.");
-                    return;
+        /// <summary>
+        /// takes the sound font in place of the one of now. a song that plays goes on with it, after a rest as long as
+        /// the load. a file that is no sound font changes nothing.
+        /// </summary>
+        public bool OpenSoundFont(string path) {
+            lock (_lock) {
+                if (!File.Exists(path: path) || fluid_is_soundfont(path) != 1) {
+                    Log.Error($"not a sound font: {path}");
+                    return false;
                 }
-                _setting = new_fluid_settings();
-                _synth = new_fluid_synth(_setting);
-                fluid_synth_set_gain(_synth, SYNTH_GAIN);
-                _player = new_fluid_player(_synth);
-                Log.Info($"try to load the sound font: {SoundFontPath}");
-                if (fluid_is_soundfont(SoundFontPath) != 1) {
-                    Log.Error("not a sound font.");
-                    return;
+                var id = fluid_synth_sfload(_synth, path, true);
+                if (id == FLUID_FAILED) {
+                    Log.Error($"failed to load the sound font: {path}");
+                    return false;
                 }
-                fluid_player_set_playback_callback(_player, _event_callback, _synth);
-                int sfont_id = fluid_synth_sfload(_synth, SoundFontPath, true);
-                if (sfont_id == FLUID_FAILED) {
-                    Log.Error("failed to load the sound font.");
-                    return;
-                } else {
-                    Log.Info($"loaded the sound font: {SoundFontPath}");
-                }
-                Log.Info($"try to load the midi file: {MidiFilePath}");
-                if (fluid_is_midifile(MidiFilePath) != 1) {
-                    Log.Error("not a midi file.");
-                    return;
-                }
-                Multi.StandardMidiFile = _standard_midi_file;
-                int result = fluid_player_add(_player, MidiFilePath);
-                if (result == FLUID_FAILED) {
-                    Log.Error("failed to load the midi file.");
-                    return;
-                } else {
-                    Log.Info($"loaded the midi file: {MidiFilePath}");
-                }
-                _adriver = new_fluid_audio_driver(_setting, _synth);
-                _ready = true;
-                Log.Info("init :)");
-            } catch (Exception ex) {
-                Log.Error(ex.Message);
-                // FIXME: terminate Fluidsynth.
+                if (_sound_font_id != FLUID_FAILED) { fluid_synth_sfunload(_synth, _sound_font_id, true); }
+                _sound_font_id = id;
+                SoundFontPath = path;
+                foreach (var channel in _channels) { Interlocked.Increment(ref channel.Stamp); }
+                Log.Info($"loaded the sound font: {path}");
+                return true;
             }
         }
 
-        public static void Start() {
-            try {
-                if (!_ready) {
-                    Init();
-                    if (!_ready) {
-                        Log.Error("failed to init.");
-                        return;
-                    }
+        /// <summary>
+        /// plays the song from its beginning, in place of the one of now.
+        /// </summary>
+        public bool Play(string path) {
+            lock (_lock) {
+                Stop();
+                if (_sound_font_id == FLUID_FAILED) {
+                    Log.Warn("no sound font.");
+                    return false;
                 }
-                fluid_player_play(_player);
-                Log.Info("start :)");
-                _on_started();
-                fluid_player_join(_player);
-                Log.Info("end :D");
-                if (_stopping == false) {
-                    _on_ended();
+                var data = File.ReadAllBytes(path: path); // the library is given no name: it can not read each one
+                if (data.Length < 4 || data[0] != 'M' || data[1] != 'T' || data[2] != 'h' || data[3] != 'd') {
+                    Log.Error($"not a midi file: {path}");
+                    return false;
                 }
-            } catch (Exception ex) {
-                Log.Error(ex.Message);
+                var player = new_fluid_player(_synth);
+                fluid_player_set_playback_callback(player, _callback, _synth);
+                if (fluid_player_add_mem(player, data, (nuint) data.Length) != FLUID_OK || fluid_player_play(player) != FLUID_OK) {
+                    Log.Error($"failed to load the midi file: {path}");
+                    delete_fluid_player(player);
+                    return false;
+                }
+                lock (_player_lock) { _player = player; }
+                Log.Info($"play: {path}");
+                return true;
             }
         }
 
-        public static void Stop() {
-            try {
-                if (!_player.IsZero()) {
-                    _stopping = true;
+        public void Stop() {
+            lock (_lock) {
+                if (_player.IsZero()) { return; }
+                lock (_player_lock) {
                     fluid_player_stop(_player);
+                    delete_fluid_player(_player);
+                    _player = IntPtr.Zero;
                 }
-                final();
-                Log.Info("stop :|");
-                GC.Collect();
-                Log.Info("GC.Collect.");
-            } catch (Exception ex) {
-                Log.Error(ex.Message);
+                fluid_synth_system_reset(_synth);
+                foreach (var channel in _channels) {
+                    Volatile.Write(ref channel.Held, 0);
+                    Interlocked.Increment(ref channel.Stamp);
+                }
             }
         }
 
-        public static int HandleEvent(IntPtr data, IntPtr evt) {
-            return fluid_synth_handle_midi_event(data, evt);
+        public bool IsSounding(int channel) {
+            return Volatile.Read(ref _channels[channel].Held) > 0;
         }
 
-        public static int GetChannel(IntPtr evt) {
-            int channel = fluid_midi_event_get_channel(evt);
-            return channel;
+        /// <summary>
+        /// the name that the sound font has for the sound of the channel.
+        /// </summary>
+        public string VoiceOf(int channel) {
+            return read(channel: channel).Voice;
         }
 
-        public static int GetChannel(int track_index) {
-            int channel = Multi.GetBy(track_index).Channel;
-            return channel;
+        public int BankOf(int channel) {
+            return read(channel: channel).Bank;
         }
 
-        public static int GetBank(int track_index) {
-            int bank = Multi.GetBy(track_index).Bank;
-            if (bank == -1) { // unset BANK_SELECT_LSB = 32
-                bank = 0;
-            }
-            return bank;
+        public int ProgramOf(int channel) {
+            return read(channel: channel).Program;
         }
 
-        public static int GetProgram(int track_index) {
-            int program = Multi.GetBy(track_index).Program;
-            return program;
+        /// <summary>
+        /// makes the next part of the sound, for a synth with no driver.
+        /// </summary>
+        public void Render(float[] left, float[] right) {
+            fluid_synth_write_float(_synth, left.Length, left, 0, 1, right, 0, 1);
         }
 
-        public static string GetVoice(int track_index) {
-            int bank = GetBank(track_index);
-            int program = GetProgram(track_index);
-            string voice = _sound_font_info.GetVoice(bank, program); 
-            return voice;
-        }
-
-        public static string GetTrackName(int track_index) {
-            string name = Multi.GetBy(track_index).Name;
-            return name;
-        }
-
-        public static bool IsSounded(int track_index) {
-            bool sounds = Multi.GetBy(track_index).Sounds;
-            return sounds;
-        }
-
-        ///////////////////////////////////////////////////////////////////////////////////////////////
-        // private static Methods [verb, verb phrases]
-
-        static void final() {
-            try {
-                delete_fluid_audio_driver(_adriver);
-                delete_fluid_player(_player);
+        public void Dispose() {
+            lock (_lock) {
+                if (_synth.IsZero()) { return; }
+                Stop();
+                if (!_driver.IsZero()) { delete_fluid_audio_driver(_driver); }
                 delete_fluid_synth(_synth);
                 delete_fluid_settings(_setting);
-                _adriver = IntPtr.Zero;
-                _player = IntPtr.Zero;
-                _synth = IntPtr.Zero;
-                _setting = IntPtr.Zero;
-                Log.Info("final :|");
-            } catch (Exception ex) {
-                Log.Error(ex.Message);
-            } finally {
-                _ready = false;
-                _stopping = false;
+                _driver = _synth = _setting = IntPtr.Zero;
             }
         }
 
-        static void onPropertyChanged(object sender, PropertyChangedEventArgs e) {
-            _on_updated(sender, e);
+        ///////////////////////////////////////////////////////////////////////////////////////////////
+        // private Methods [verb, verb phrases]
+
+        // on the thread of the sound: it takes no lock and makes nothing on the heap.
+        int handleEvent(IntPtr data, IntPtr evt) {
+            var result = fluid_synth_handle_midi_event(data, evt); // first, so a window never reads the sound before it is changed
+            var channel = fluid_midi_event_get_channel(evt);
+            if ((uint) channel >= CHANNEL_COUNT) { return result; }
+            var state = _channels[channel];
+            switch (fluid_midi_event_get_type(evt)) {
+                case NOTE_ON when fluid_midi_event_get_velocity(evt) > 0:
+                    state.Hold(key: fluid_midi_event_get_key(evt), is_down: true);
+                    break;
+                case NOTE_ON:
+                case NOTE_OFF:
+                    state.Hold(key: fluid_midi_event_get_key(evt), is_down: false);
+                    break;
+                case PROGRAM_CHANGE:
+                case CONTROL_CHANGE when fluid_midi_event_get_control(evt) is BANK_SELECT_MSB or BANK_SELECT_LSB:
+                    Interlocked.Increment(ref state.Stamp);
+                    break;
+            }
+            return result;
+        }
+
+        // the library is asked only when something was changed, since its answer makes a text on the heap.
+        Channel read(int channel) {
+            var state = _channels[channel];
+            if (Volatile.Read(ref state.Stamp) == state.ReadStamp || !Monitor.TryEnter(_lock)) { return state; } // a load may hold it for long: what was read last is given
+            try {
+                state.ReadStamp = Volatile.Read(ref state.Stamp);
+                var preset = _synth.IsZero() ? IntPtr.Zero : fluid_synth_get_channel_preset(_synth, channel);
+                state.Voice = preset.IsZero() ? string.Empty : Marshal.PtrToStringUTF8(fluid_preset_get_name(preset)) ?? string.Empty;
+                state.Bank = preset.IsZero() ? 0 : fluid_preset_get_banknum(preset);
+                state.Program = preset.IsZero() ? 0 : fluid_preset_get_num(preset);
+                return state;
+            } finally {
+                Monitor.Exit(_lock);
+            }
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
         // inner Classes
 
-        static class Multi {
-#nullable enable
+        sealed class Channel {
+            // by the thread of the sound
+            readonly bool[] _keys = new bool[128];
+            internal int Held;
+            internal int Stamp = 1; // goes up when the sound may be another one
 
-            ///////////////////////////////////////////////////////////////////////////////////////////
-            // static Fields [nouns, noun phrases]
+            // by the thread of the window
+            internal int ReadStamp;
+            internal string Voice = string.Empty;
+            internal int Bank;
+            internal int Program;
 
-            static Map<int, Track> _track_map;
-
-            static StandardMidiFile _standard_midi_file;
-
-            ///////////////////////////////////////////////////////////////////////////////////////////
-            // static Constructor
-
-            static Multi() {
-                _track_map = new();
-            }
-
-            ///////////////////////////////////////////////////////////////////////////////////////////
-            // internal static Properties [noun, noun phrase, adjective]
-
-            internal static List<Track> List {
-                get => _track_map.Select(x => x.Value).ToList();
-            }
-
-            internal static StandardMidiFile StandardMidiFile {
-                get => _standard_midi_file;
-                set {
-                    _standard_midi_file = value;
-                    init();
-                }
-            }
-
-            ///////////////////////////////////////////////////////////////////////////////////////////
-            // internal static Methods [verb, verb phrases]
-
-            /// <summary>
-            /// NOTE_ON = 144
-            /// </summary>
-            internal static void ApplyNoteOn(int channel) {
-                _track_map.Where(x => x.Value.Channel == channel).ToList().ForEach(x => x.Value.Sounds = true);
-            }
-
-            /// <summary>
-            /// NOTE_OFF = 128
-            /// </summary>
-            internal static void ApplyNoteOff(int channel) {
-                _track_map.Where(x => x.Value.Channel == channel).ToList().ForEach(x => x.Value.Sounds = false);
-            }
-
-            /// <summary>
-            /// PROGRAM_CHANGE = 192
-            /// </summary>
-            internal static void ApplyProgramChange(int channel, int program) {
-                _track_map.Where(x => x.Value.Channel == channel).ToList().ForEach(x => x.Value.Program = program);
-            }
-
-            /// <summary>
-            /// CONTROL_CHANGE = 176
-            /// </summary>
-            internal static void ApplyControlChange(int channel, int control, int value) {
-                // BANK_SELECT_MSB =  0 [-- drums: 127 --]
-                //     _type: 176, _control:  0, _value: 127
-                // BANK_SELECT_LSB = 32
-                //     _type: 176, _control: 32, _value:   0
-                // VOLUME_MSB      =  7
-                //     _type: 176, _control:  7, _value:  90 
-                // PAN_MSB         = 10
-                //     _type: 176, _control: 10, _value:  64 
-                switch (control) {
-                    case BANK_SELECT_MSB: // BANK_SELECT_MSB
-                        if (channel == 9) { // Drum
-                            _track_map.Where(x => x.Value.Channel == channel).ToList().ForEach(x => x.Value.Bank = value + 1); // 128
-                        }
-                        break;
-                    case BANK_SELECT_LSB: // BANK_SELECT_LSB
-                        if (channel != 9) { // not Drum
-                            _track_map.Where(x => x.Value.Channel == channel).ToList().ForEach(x => x.Value.Bank = value);
-                        }
-                        break;
-                    case VOLUME_MSB: // VOLUME_MSB
-                        _track_map.Where(x => x.Value.Channel == channel).ToList().ForEach(x => x.Value.Volume = value);
-                        break;
-                    case PAN_MSB: // PAN_MSB
-                        _track_map.Where(x => x.Value.Channel == channel).ToList().ForEach(x => x.Value.Pan = value);
-                        break;
-                    default:
-                        break;
-                }
-            }
-
-            /// <summary>
-            /// gets a trak by index.
-            /// </summary>
-            internal static Track GetBy(int index) {
-                Track track = _track_map[index];
-                return track;
-            }
-
-            ///////////////////////////////////////////////////////////////////////////////////////////
-            // private static Methods [verb, verb phrases]
-
-            static void init() {
-                _track_map.Clear();
-                Enumerable.Range(start: MIDI_TRACK_BASE, count: MIDI_TRACK_COUNT).ToList().ForEach(x => _track_map.Add(x, new Track(index: x)));
-                _track_map[0].Name = _standard_midi_file.GetTrackName(track_index: 0); // a song name.
-                Enumerable.Range(start: MIDI_TRACK_BASE, count: MIDI_TRACK_COUNT).ToList().ForEach(x => GetBy(index: x).Updated += onPropertyChanged);
-                var list = _standard_midi_file.MidiChannelList;
-                for (var index = 0; index < MidiChannelList.Count; index++) {
-                    _track_map[index + 1].Channel = list[index]; // exclude conductor track;
-                    _track_map[index + 1].Name = _standard_midi_file.GetTrackName(track_index: index + 1);
-                }
-            }
-        }
-
-        public class Track {
-#nullable enable
-
-            ///////////////////////////////////////////////////////////////////////////////////////////
-            // Fields [nouns, noun phrases]
-
-            int _index = -1;
-
-            bool _sounds = false;
-
-            string _name = "undefined";
-
-            int _channel = -1;
-
-            int _bank = 0;
-
-            int _program = 0;
-
-            int _volume = 104;
-
-            int _pan = 64;
-
-            ///////////////////////////////////////////////////////////////////////////////////////////
-            // Constructor
-
-            internal Track(int index) {
-                _index = index;
-            }
-
-            ///////////////////////////////////////////////////////////////////////////////////////////
-            //internal  Events [verb, verb phrase] 
-
-            /// <summary>
-            /// implementation for INotifyPropertyChanged
-            /// </summary>
-            internal event PropertyChangedEventHandler? Updated;
-
-            ///////////////////////////////////////////////////////////////////////////////////////////
-            // Properties [noun, noun phrase, adjective]
-
-            /// <summary>
-            /// a track index value of an smf file.
-            /// </summary>
-            public int Index {
-                get => _index;
-                set {
-                    _index = value;
-                    Updated?.Invoke(sender: this, e: new(nameof(Index)));
-                }
-            }
-
-            /// <summary>
-            /// a track index value of an smf file exclude conductor track.
-            /// </summary>
-            public int IndexWithExcludingConductor {
-                get => Index - 1;
-            }
-
-            public bool Sounds {
-                get => _sounds;
-                set {
-                    _sounds = value;
-                    Updated?.Invoke(sender: this, e: new(nameof(Sounds)));
-                }
-            }
-
-            public string Name {
-                get => _name;
-                set {
-                    _name = value;
-                    Updated?.Invoke(sender: this, e: new(nameof(Name)));
-                }
-            }
-
-            public int Channel {
-                get => _channel;
-                set {
-                    _channel = value;
-                    Updated?.Invoke(sender: this, e: new(nameof(Channel)));
-                }
-            }
-
-            /// <summary>
-            /// a midi channel number of a track as one-based value.
-            /// </summary>
-            public int ChannelAsOneBased {
-                get => Channel + TO_ONE_BASED;
-            }
-
-            public int Bank {
-                get {
-                    if (_channel == 9 && _bank != 128) {
-                        return 128; // Drum
-                    }
-                    return _bank;
-                }
-                set {
-                    _bank = value;
-                    Updated?.Invoke(sender: this, e: new(nameof(Bank)));
-                }
-            }
-
-            public int Program {
-                get => _program;
-                set {
-                    _program = value;
-                    Updated?.Invoke(sender: this, e: new(nameof(Program)));
-                }
-            }
-
-            public int Volume {
-                get => _volume;
-                set {
-                    _volume = value;
-                    Updated?.Invoke(sender: this, e: new(nameof(Volume)));
-                }
-            }
-
-            public int Pan {
-                get => _pan;
-                set {
-                    _pan = value;
-                    Updated?.Invoke(sender: this, e: new(nameof(Pan)));
-                }
+            // a key that goes down two times is one key: it goes up one time.
+            internal void Hold(int key, bool is_down) {
+                if (Held == 0) { Array.Clear(_keys); } // after a stop too
+                if (_keys[key & 127] == is_down) { return; }
+                _keys[key & 127] = is_down;
+                Held += is_down ? 1 : -1;
             }
         }
     }

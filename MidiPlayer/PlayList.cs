@@ -1,4 +1,4 @@
-﻿/*
+/*
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 2 of the License, or
@@ -13,7 +13,9 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+using System;
 using System.Collections.Generic;
+using System.IO;
 
 namespace MidiPlayer {
     /// <summary>
@@ -33,30 +35,22 @@ namespace MidiPlayer {
         int _index;
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // Constructor
-
-        public PlayList() {
-            _index = 0;
-        }
-
-        ///////////////////////////////////////////////////////////////////////////////////////////////
         // Properties [noun, noun phrase, adjective] 
 
         public bool Ready {
-            get => _target_list.Count == 0 ? false : true;
+            get => _target_list.Count != 0;
         }
 
         public string[] List {
             get => _target_list.ToArray();
         }
 
-        public string Current {
-            get => _target_list[_index];
-        }
-
+        /// <summary>
+        /// gives the song of now, and goes on to the one after it. the first song comes after the last one.
+        /// </summary>
         public string Next {
             get {
-                if (_index == _target_list.Count) {
+                if (_index >= _target_list.Count) {
                     _index = 0;
                 }
                 return _target_list[_index++];
@@ -72,6 +66,22 @@ namespace MidiPlayer {
 
         public void Clear() {
             _target_list.Clear();
+            _index = 0;
+        }
+
+        /// <summary>
+        /// takes all songs of the folder of the given one, by name. the given one is the first to come.
+        /// </summary>
+        public void Load(string file_path) {
+            Clear();
+            var list = new List<string>();
+            foreach (var path in Directory.GetFiles(path: Path.GetDirectoryName(path: Path.GetFullPath(path: file_path))!)) {
+                var extension = Path.GetExtension(path: path).ToLowerInvariant();
+                if (extension is ".mid" or ".midi") { list.Add(path); }
+            }
+            list.Sort(comparer: StringComparer.OrdinalIgnoreCase);
+            _target_list = list;
+            _index = Math.Max(0, list.IndexOf(item: Path.GetFullPath(path: file_path)));
         }
     }
 }

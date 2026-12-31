@@ -28,6 +28,9 @@ namespace MidiPlayer.Win64 {
 
         [STAThread]
         static void Main() {
+            // the log and the settings stand beside the program, from whatever folder it is started.
+            Environment.CurrentDirectory = AppContext.BaseDirectory;
+            Log.Open(dir: "logs");
             Application.SetHighDpiMode(HighDpiMode.SystemAware);
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);

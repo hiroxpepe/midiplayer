@@ -1,8 +1,8 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net5.0-windows</TargetFramework>
+    <TargetFramework>net8.0-windows</TargetFramework>
     <LangVersion>9</LangVersion>
     <UseWindowsForms>true</UseWindowsForms>
     <StartupObject>MidiPlayer.Win64.Program</StartupObject>
@@ -11,53 +11,14 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <None Remove="libs\libfluidsynth-2.dll" />
-    <None Remove="libs\libglib-2.0-0.dll" />
-    <None Remove="libs\libgobject-2.0-0.dll" />
-    <None Remove="libs\libgthread-2.0-0.dll" />
-    <None Remove="libs\libinstpatch-2.dll" />
-    <None Remove="libs\libinstpatch-2.pdb" />
-    <None Remove="libs\libintl-8.dll" />
-    <None Remove="libs\libsndfile-1.dll" />
-    <None Remove="NLog.config" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Content Include="libs\libfluidsynth-2.dll">
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </Content>
-    <Content Include="libs\libglib-2.0-0.dll">
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </Content>
-    <Content Include="libs\libgobject-2.0-0.dll">
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </Content>
-    <Content Include="libs\libgthread-2.0-0.dll">
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </Content>
-    <Content Include="libs\libinstpatch-2.dll">
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </Content>
-    <Content Include="libs\libintl-8.dll">
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </Content>
-    <Content Include="libs\libsndfile-1.dll">
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </Content>
-    <Content Include="NLog.config">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
+    <None Remove="libs\*.dll" />
+    <Content Include="libs\*.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\MidiPlayer.FluidSynth\MidiPlayer.FluidSynth.csproj" />
+    <ProjectReference Include="..\MidiPlayer.Midi\MidiPlayer.Midi.csproj" />
     <ProjectReference Include="..\MidiPlayer\MidiPlayer.csproj" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <None Update="NLog.xsd">
-      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
-    </None>
   </ItemGroup>
 
 </Project>

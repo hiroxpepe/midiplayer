@@ -1,4 +1,4 @@
-﻿/*
+/*
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 2 of the License, or
@@ -13,12 +13,12 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-using NLog;
+using System;
+using System.IO;
 
 namespace MidiPlayer {
     /// <summary>
-    /// Facade class for log
-    /// NOTE: using NLog
+    /// the log: one line for each message, in a file of the day.
     /// </summary>
     /// <author>
     /// h.adachi (STUDIO MeowToon)
@@ -29,43 +29,40 @@ namespace MidiPlayer {
         ///////////////////////////////////////////////////////////////////////////////////////////////
         // static Fields [nouns, noun phrases]
 
-        static Logger _logger = LogManager.GetCurrentClassLogger();
+        static readonly object _lock = new();
+
+        static string? _dir;
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
         // public static Methods [verb, verb phrases]
 
-        public static void Fatal(string target) {
-            var eventInfo = new LogEventInfo(LogLevel.Fatal, _logger.Name, target);
-            _logger.Log(typeof(Log), eventInfo);
+        /// <summary>
+        /// says where the files go. with no call of this, nothing is written.
+        /// </summary>
+        public static void Open(string dir) {
+            Directory.CreateDirectory(path: dir);
+            _dir = dir;
         }
 
-        public static void Error(string target) {
-            var eventInfo = new LogEventInfo(LogLevel.Error, _logger.Name, target);
-            _logger.Log(typeof(Log), eventInfo);
-        }
+        public static void Error(string target) => write(level: "ERROR", target: target);
 
-        public static void Warn(string target) {
-            var eventInfo = new LogEventInfo(LogLevel.Warn, _logger.Name, target);
-            _logger.Log(typeof(Log), eventInfo);
-        }
+        public static void Warn(string target) => write(level: "WARN", target: target);
 
-        public static void Info(string target) {
-            var eventInfo = new LogEventInfo(LogLevel.Info, _logger.Name, target);
-            _logger.Log(typeof(Log), eventInfo);
-        }
+        public static void Info(string target) => write(level: "INFO", target: target);
 
-        public static void Debug(string target) {
-#if DEBUG
-            var eventInfo = new LogEventInfo(LogLevel.Debug, _logger.Name, target);
-            _logger.Log(typeof(Log), eventInfo);
-#endif
-        }
+        ///////////////////////////////////////////////////////////////////////////////////////////////
+        // private static Methods [verb, verb phrases]
 
-        public static void Trace(string target) {
-#if DEBUG
-            var eventInfo = new LogEventInfo(LogLevel.Trace, _logger.Name, target);
-            _logger.Log(typeof(Log), eventInfo);
-#endif
+        static void write(string level, string target) {
+            if (_dir is null) { return; }
+            var now = DateTime.Now;
+            lock (_lock) {
+                try {
+                    File.AppendAllText(path: Path.Combine(_dir, $"app-{now:yyyy-MM-dd}.log"), contents: $"{now:HH:mm:ss.fff} [{level}] {target}{Environment.NewLine}");
+                } catch (IOException) {
+                    // a log that can not be written stops no song.
+                }
+            }
         }
     }
 }
