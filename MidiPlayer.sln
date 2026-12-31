@@ -15,6 +15,8 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "MidiPlayer.Win64", "MidiPla
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "MidiPlayer.Midi", "MidiPlayer.Midi\MidiPlayer.Midi.csproj", "{131BB0F6-CE56-4369-8E13-627C211C5BA6}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MidiPlayer.Check", "MidiPlayer.Check\MidiPlayer.Check.csproj", "{C56AFC7A-7D39-4ACF-A51F-597DD077ACDC}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -47,6 +49,10 @@ Global
 		{131BB0F6-CE56-4369-8E13-627C211C5BA6}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{131BB0F6-CE56-4369-8E13-627C211C5BA6}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{131BB0F6-CE56-4369-8E13-627C211C5BA6}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C56AFC7A-7D39-4ACF-A51F-597DD077ACDC}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C56AFC7A-7D39-4ACF-A51F-597DD077ACDC}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C56AFC7A-7D39-4ACF-A51F-597DD077ACDC}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C56AFC7A-7D39-4ACF-A51F-597DD077ACDC}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

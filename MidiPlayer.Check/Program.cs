@@ -1,0 +1,88 @@
+/*
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 2 of the License, or
+ * (at your option) any later version.
+ * 
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ * 
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+using System;
+using System.Globalization;
+using System.IO;
+using System.Threading;
+
+namespace MidiPlayer.Check {
+    /// <summary>
+    /// plays the beginning of a song as the player does, hears what comes out of the PC, and says if it is that song.
+    /// </summary>
+    /// <author>
+    /// h.adachi (STUDIO MeowToon)
+    /// </author>
+    static class Program {
+#nullable enable
+
+        ///////////////////////////////////////////////////////////////////////////////////////////////
+        // Const [nouns]
+
+        const int SYNTH_RATE = 44100;
+        const int PART = 441;
+        const int SECONDS = 20;
+        const string SETTINGS = "conf/app_conf.json";
+
+        ///////////////////////////////////////////////////////////////////////////////////////////////
+        // static Methods [verb, verb phrases]
+
+        /// <summary>
+        /// usage: MidiPlayer.Check [the sound font] [the song]. with none, those that the window has in its settings are
+        /// taken: it is run in the folder of the window. the result is 0 when it is good.
+        /// </summary>
+        static int Main(string[] args) {
+            try {
+                if (args.Length < 2 && !File.Exists(path: SETTINGS)) {
+                    Console.WriteLine($"sound_check: NG reason=the window has no settings yet: {Path.GetFullPath(path: SETTINGS)}");
+                    return 1;
+                }
+                Conf.Load();
+                var font = args.Length < 2 ? Env.SoundFontPath : args[0];
+                var song = args.Length < 2 ? Env.MidiFilePath : args[1];
+                foreach (var path in new[] { font, song }) {
+                    Console.WriteLine($"file: {path} {(File.Exists(path: path) ? new FileInfo(fileName: path).Length.ToString(CultureInfo.InvariantCulture) : "is not there")}");
+                }
+                var wanted = render(font: font, song: song);
+                using var synth = new Synth();
+                if (!synth.OpenSoundFont(path: font)) { throw new InvalidOperationException("the sound font can not be used."); }
+                using var sound = new PCSound();
+                Console.WriteLine(FormattableString.Invariant($"speaker: {sound.Name}, volume {sound.Volume * 100:F0} of 100{(sound.IsMuted ? ", MUTED" : "")}, {sound.Rate} Hz"));
+                Thread.Sleep(500);
+                if (!synth.Play(path: song)) { throw new InvalidOperationException("the song can not be played."); }
+                Thread.Sleep(SECONDS * 1000 + 500);
+                var result = SoundCompare.Of(heard: sound.Stop(), heard_rate: sound.Rate, song: wanted, song_rate: SYNTH_RATE);
+                var is_shut = sound.IsMuted || sound.Volume < 0.01f; // the sound is right up to the speaker, and nobody hears it
+                Console.WriteLine($"sound_check: {result}{(is_shut ? " BUT the volume of the PC is off" : "")}");
+                return result.IsGood && !is_shut ? 0 : 1;
+            } catch (Exception ex) {
+                Console.WriteLine($"sound_check: NG reason={ex.GetType().Name}: {ex.Message}");
+                return 1;
+            }
+        }
+
+        // the song as it should be, made with no speaker.
+        static float[] render(string font, string song) {
+            using var synth = new Synth(has_driver: false);
+            if (!synth.OpenSoundFont(path: font) || !synth.Play(path: song)) { throw new InvalidOperationException("the sound font or the song can not be used."); }
+            var (left, right, whole) = (new float[PART], new float[PART], new float[SYNTH_RATE * SECONDS]);
+            for (var i = 0; i < whole.Length; i += PART) {
+                synth.Render(left: left, right: right);
+                for (var k = 0; k < PART; k++) { whole[i + k] = (left[k] + right[k]) / 2; }
+            }
+            return whole;
+        }
+    }
+}

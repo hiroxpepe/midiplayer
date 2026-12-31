@@ -2,6 +2,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using NUnit.Framework;
 
 using MidiPlayer;
@@ -111,12 +112,18 @@ namespace MidiPlayerTest {
             _synth.Play(_song);
             peakOf(seconds: 0.05);
             look();
+            Assert.That(bytesOfAPart(), Is.EqualTo(0));
+        }
+
+        // apart from the check, which puts the number in a box of 24 bytes: a Release build does that before it reads the number.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        long bytesOfAPart() {
             var before = GC.GetAllocatedBytesForCurrentThread();
             for (var i = 0; i < 70; i++) {
                 _synth.Render(_left, _right);
                 look();
             }
-            Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.EqualTo(0));
+            return GC.GetAllocatedBytesForCurrentThread() - before;
         }
 
         // what a window asks in each frame.
