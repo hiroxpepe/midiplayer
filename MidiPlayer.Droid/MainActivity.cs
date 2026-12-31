@@ -13,6 +13,8 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#nullable enable
+
 using System;
 using System.IO;
 using System.Threading.Tasks;
@@ -22,8 +24,12 @@ using Android.Content.PM;
 using Android.Graphics;
 using Android.OS;
 using Android.Widget;
+using MidiPlayer.FluidSynth;
 
 namespace MidiPlayer.Droid {
+    ///////////////////////////////////////////////////////////////////////////////////////////////////
+    // public Classes
+
     /// <summary>
     /// gives the screen what it wants of the phone. the files are read from the folder of the app, `SoundFont` and `MIDI`.
     /// </summary>
@@ -38,7 +44,6 @@ namespace MidiPlayer.Droid {
         ScreenOrientation = ScreenOrientation.Portrait,
         Theme = "@android:style/Theme.DeviceDefault.NoActionBar")]
     public class MainActivity : Activity, IPhone {
-
         ///////////////////////////////////////////////////////////////////////////////////////////////
         // Const [nouns]
 
@@ -49,84 +54,75 @@ namespace MidiPlayer.Droid {
         const string KEY_SONG = "song";
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // static Fields [nouns, noun phrases]
-
-        // of the app and not of the screen: a song goes on when the screen is made again.
-        static Synth? _synth;
-
-        static SongDesk? _desk;
-
-        static bool _is_busy; // a load runs
-
-        ///////////////////////////////////////////////////////////////////////////////////////////////
-        // Fields [nouns, noun phrases]
+        // Fields
 
         PlayScreen _screen = null!;
-
         ScreenView _view = null!;
-
         Handler _clock = null!;
-
         Runner _look = null!; // held, so nothing is made at each look
-
         string _song = string.Empty;
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // Properties [noun, noun phrase, adjective]
+        // private static Fields
+
+        // of the app and not of the screen: a song goes on when the screen is made again.
+        static Synth? _synth;
+        static SongDesk? _desk;
+        static bool _is_busy; // a load runs
+
+        ///////////////////////////////////////////////////////////////////////////////////////////////
+        // public Properties [noun, adjective]
 
         public bool IsBusy {
             get => _is_busy;
         }
-
         public string Song {
             get => _song;
             set {
                 if (_song == value) { return; }
                 _song = value;
-                keep(KEY_SONG, value);
+                keep(key: KEY_SONG, path: value);
             }
         }
-
         public string[] Songs {
-            get => filesOf("MIDI", ".mid", ".midi");
+            get => filesOf(folder: "MIDI", ".mid", ".midi");
         }
-
         public string[] SoundFonts {
-            get => filesOf("SoundFont", ".sf2");
+            get => filesOf(folder: "SoundFont", ".sf2");
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // public Methods [verb, verb phrases]
+        // public Methods [verb]
 
         // a large one takes seconds, so the screen does not wait for it. a song goes on with the new sound.
         public async void OpenSoundFont(string path) {
             if (_is_busy) { return; }
             _is_busy = true;
-            var is_good = await Task.Run(() => _synth!.OpenSoundFont(path));
+            var is_good = await Task.Run(() => _synth!.OpenSoundFont(path: path));
             _is_busy = false;
-            if (is_good) { keep(KEY_FONT, path); }
+            if (is_good) { keep(key: KEY_FONT, path: path); }
             Android.Util.Log.Info(TAG, $"sound font: {is_good} {_synth!.Voices.Count} voices {path}");
         }
 
         public void OnPlay(bool is_playing) {
-            var intent = new Intent(this, typeof(PlayService));
-            if (is_playing) { StartForegroundService(intent); } else { StopService(intent); }
+            var service = new Intent(this, typeof(PlayService));
+            if (is_playing) { StartForegroundService(service); } else { StopService(service); }
             Android.Util.Log.Info(TAG, $"play: {is_playing} {_desk!.SongPath}");
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // protected Methods [verb, verb phrases]
+        // protected Methods [verb]
 
         protected override void OnCreate(Bundle? savedInstanceState) {
             base.OnCreate(savedInstanceState);
-            Directory.CreateDirectory(folderOf("SoundFont"));
-            Directory.CreateDirectory(folderOf("MIDI"));
-            MidiPlayer.Log.Open(folderOf("logs"));
+            Directory.CreateDirectory(folderOf(name: "SoundFont"));
+            Directory.CreateDirectory(folderOf(name: "MIDI"));
+            MidiPlayer.Log.Open(dir: folderOf(name: "logs"));
             if (_synth == null) {
                 _synth = new Synth();
-                _desk = new SongDesk(_synth);
+                _desk = new SongDesk(synth: _synth);
             }
-            _song = _desk!.IsWanted ? _desk.SongPath : kept(KEY_SONG, Songs);
+            _song = _desk!.IsWanted ? _desk.SongPath : kept(key: KEY_SONG, files: Songs);
             _screen = new PlayScreen(synth: _synth, desk: _desk, phone: this);
             _view = new ScreenView(this, _screen);
             var root = new FrameLayout(this);
@@ -135,10 +131,10 @@ namespace MidiPlayer.Droid {
             root.AddView(_view);
             SetContentView(root);
             if (OperatingSystem.IsAndroidVersionAtLeast(33)) { RequestPermissions(new[] { Android.Manifest.Permission.PostNotifications }, 1); }
-            var font = kept(KEY_FONT, SoundFonts);
-            if (_synth.SoundFontPath.Length == 0 && font.Length > 0) { OpenSoundFont(font); }
+            var font = kept(key: KEY_FONT, files: SoundFonts);
+            if (_synth.SoundFontPath.Length == 0 && font.Length > 0) { OpenSoundFont(path: font); }
             _clock = new Handler(Looper.MainLooper!);
-            _look = new Runner(look);
+            _look = new Runner(act: look);
             _clock.Post(_look);
         }
 
@@ -148,7 +144,7 @@ namespace MidiPlayer.Droid {
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // private Methods [verb, verb phrases]
+        // private Methods [verb]
 
         void look() {
             if (_screen.Look(now: SystemClock.UptimeMillis())) { _view.Invalidate(); }
@@ -160,7 +156,7 @@ namespace MidiPlayer.Droid {
         }
 
         string[] filesOf(string folder, params string[] kinds) {
-            var files = Array.FindAll(Directory.GetFiles(folderOf(folder)), x => Array.IndexOf(kinds, System.IO.Path.GetExtension(x).ToLowerInvariant()) >= 0);
+            var files = Array.FindAll(Directory.GetFiles(folderOf(name: folder)), x => Array.IndexOf(kinds, System.IO.Path.GetExtension(x).ToLowerInvariant()) >= 0);
             Array.Sort(files, StringComparer.OrdinalIgnoreCase);
             return files;
         }
@@ -181,11 +177,20 @@ namespace MidiPlayer.Droid {
         // inner Classes
 
         sealed class Runner : Java.Lang.Object, Java.Lang.IRunnable {
+            ///////////////////////////////////////////////////////////////////////////////////////////
+            // Fields
+
             readonly Action _act;
+
+            ///////////////////////////////////////////////////////////////////////////////////////////
+            // Constructor
 
             internal Runner(Action act) {
                 _act = act;
             }
+
+            ///////////////////////////////////////////////////////////////////////////////////////////
+            // public Methods [verb]
 
             public void Run() {
                 _act();

@@ -31,4 +31,24 @@
     <ProjectReference Include="..\MidiPlayer.Midi\MidiPlayer.Midi.csproj" />
   </ItemGroup>
 
+  <!-- the rules read the code with Roslyn. where the package can not be had, the one in the SDK is taken: -p:UseSdkRoslyn=true -->
+  <ItemGroup Condition="'$(UseSdkRoslyn)' != 'true'">
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(UseSdkRoslyn)' == 'true'">
+    <Reference Include="Microsoft.CodeAnalysis">
+      <HintPath>$(NetCoreRoot)sdk/$(NETCoreSdkVersion)/Roslyn/bincore/Microsoft.CodeAnalysis.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="Microsoft.CodeAnalysis.CSharp">
+      <HintPath>$(NetCoreRoot)sdk/$(NETCoreSdkVersion)/Roslyn/bincore/Microsoft.CodeAnalysis.CSharp.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="Convention\vocabulary\*.md" Link="vocabulary\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

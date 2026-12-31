@@ -13,11 +13,16 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Globalization;
 
 namespace MidiPlayer.Check {
+    ///////////////////////////////////////////////////////////////////////////////////////////////////
+    // public Classes
+
     /// <summary>
     /// says if what came out of the PC is the song: the two sounds are put side by side by their loudness in each
     /// 10 ms, and by how loud the low and the high parts are. the two may have other sample rates and another volume.
@@ -26,18 +31,16 @@ namespace MidiPlayer.Check {
     /// h.adachi (STUDIO MeowToon)
     /// </author>
     public sealed class SoundCompare {
-#nullable enable
-
         ///////////////////////////////////////////////////////////////////////////////////////////////
         // Const [nouns]
 
         const double WINDOW_SECONDS = 0.01;
-        const int MAX_LAG = 400; // windows
+        const int MAX_DELAY = 400; // windows
         const int SMOOTH = 2; // windows on each side: two notes that beat, and the edge of a window, are no difference
         const int PARTS = 4;
-        const int PART_LAG = 30; // windows on each side of the lag of the whole
+        const int PART_DELAY = 30; // windows on each side of the delay of the whole
         const float SILENCE = 0.0005f; // of the top: about -66 dB
-        const double LIKENESS_WANTED = 0.95;
+        const double MATCH_WANTED = 0.95;
         const double BAND_WANTED_DB = 3;
         const double QUIET = 0.02; // of the loudest window: what is under it is not looked at for a gap
         const double GAP = 0.1; // of what should be heard
@@ -45,12 +48,12 @@ namespace MidiPlayer.Check {
         const double TOP_PART_WANTED = 0.0001; // of all values
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // static Fields [nouns, noun phrases]
+        // private static Fields
 
         static readonly double[] BANDS = { 100, 300, 1000, 3000, 9000 };
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // Properties [noun, noun phrase, adjective]
+        // public Properties [noun, adjective]
 
         public bool IsGood { get; private set; }
 
@@ -67,17 +70,17 @@ namespace MidiPlayer.Check {
         /// <summary>
         /// 1 when the loudness goes the same way at all times.
         /// </summary>
-        public double Likeness { get; private set; }
+        public double Match { get; private set; }
 
         /// <summary>
         /// the time from the start of the hearing to the start of the song.
         /// </summary>
-        public int LagMilliseconds { get; private set; }
+        public int DelayMilliseconds { get; private set; }
 
         /// <summary>
-        /// the lag of each quarter: it goes up when the PC plays too slow, or has lost time.
+        /// the delay of each quarter: it goes up when the PC plays too slow, or has lost time.
         /// </summary>
-        public IReadOnlyList<int> PartLagsMilliseconds { get; private set; } = Array.Empty<int>();
+        public IReadOnlyList<int> PartDelaysMilliseconds { get; private set; } = Array.Empty<int>();
 
         /// <summary>
         /// how much louder each quarter is: the same in all, when nothing on the way changes the volume.
@@ -100,7 +103,7 @@ namespace MidiPlayer.Check {
         public IReadOnlyList<double> BandsDB { get; private set; } = Array.Empty<double>();
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // public static Methods [verb, verb phrases]
+        // public static Methods [verb]
 
         /// <summary>
         /// both are in one channel.
@@ -116,29 +119,29 @@ namespace MidiPlayer.Check {
                 result.Reason = "no sound came out";
                 return result;
             }
-            var heard_loud = loudnessOf(sound: heard, rate: heard_rate);
-            var song_loud = loudnessOf(sound: song, rate: song_rate);
-            var (heard_smooth, song_smooth) = (smoothOf(loudness: heard_loud), smoothOf(loudness: song_loud));
-            var lag = 0;
-            result.Likeness = -1;
-            for (var i = 0; i <= Math.Min(MAX_LAG, heard_loud.Length - song_loud.Length / 2); i++) {
-                var likeness = likenessOf(heard: heard_smooth, song: song_smooth, lag: i);
-                if (likeness > result.Likeness) { (result.Likeness, lag) = (likeness, i); }
+            var heard_loud = levelsOf(sound: heard, rate: heard_rate);
+            var song_loud = levelsOf(sound: song, rate: song_rate);
+            var (heard_smooth, song_smooth) = (smoothOf(levels: heard_loud), smoothOf(levels: song_loud));
+            var delay = 0;
+            result.Match = -1;
+            for (var i = 0; i <= Math.Min(MAX_DELAY, heard_loud.Length - song_loud.Length / 2); i++) {
+                var match = matchOf(heard: heard_smooth, song: song_smooth, delay: i);
+                if (match > result.Match) { (result.Match, delay) = (match, i); }
             }
-            var many = Math.Min(song_loud.Length, heard_loud.Length - lag);
-            result.LagMilliseconds = (int) Math.Round(lag * WINDOW_SECONDS * 1000);
-            var gain = Math.Sqrt(energyOf(loudness: heard_loud, from: lag, many: many) / Math.Max(energyOf(loudness: song_loud, from: 0, many: many), double.Epsilon));
-            result.GainDB = dB(power: gain * gain);
-            result.GapMilliseconds = (int) Math.Round(gapOf(heard: heard_loud, song: song_loud, lag: lag, many: many, gain: gain) * WINDOW_SECONDS * 1000);
-            result.lookAtParts(heard: heard_smooth, song: song_smooth, lag: lag, many: many);
+            var many = Math.Min(song_loud.Length, heard_loud.Length - delay);
+            result.DelayMilliseconds = (int) Math.Round(delay * WINDOW_SECONDS * 1000);
+            var gain = Math.Sqrt(energyOf(levels: heard_loud, from: delay, many: many) / Math.Max(energyOf(levels: song_loud, from: 0, many: many), double.Epsilon));
+            result.GainDB = inDB(power: gain * gain);
+            result.GapMilliseconds = (int) Math.Round(gapOf(heard: heard_loud, song: song_loud, delay: delay, many: many, gain: gain) * WINDOW_SECONDS * 1000);
+            result.lookAtParts(heard: heard_smooth, song: song_smooth, delay: delay, many: many);
             var bands = new List<double>();
             foreach (var band in BANDS) {
                 var wanted = powerOf(sound: song, rate: song_rate, from: 0, seconds: many * WINDOW_SECONDS, band: band);
-                var got = powerOf(sound: heard, rate: heard_rate, from: lag * WINDOW_SECONDS, seconds: many * WINDOW_SECONDS, band: band);
-                bands.Add(wanted < 1e-9 ? 0 : dB(power: Math.Max(got, 1e-15) / wanted) - result.GainDB); // a part that the song does not have says nothing
+                var got = powerOf(sound: heard, rate: heard_rate, from: delay * WINDOW_SECONDS, seconds: many * WINDOW_SECONDS, band: band);
+                bands.Add(wanted < 1e-9 ? 0 : inDB(power: Math.Max(got, 1e-15) / wanted) - result.GainDB); // a part that the song does not have says nothing
             }
             result.BandsDB = bands;
-            result.Reason = result.Likeness < LIKENESS_WANTED ? "it does not go as the song does"
+            result.Reason = result.Match < MATCH_WANTED ? "it does not go as the song does"
                 : result.GapMilliseconds > 0 ? "the sound has breaks"
                 : at_top > heard.Length * TOP_PART_WANTED ? "the sound goes over the top"
                 : bands.Exists(x => Math.Abs(x) > BAND_WANTED_DB) ? "a part from low to high is too weak or too loud"
@@ -148,83 +151,64 @@ namespace MidiPlayer.Check {
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // public Methods [verb, verb phrases]
+        // public Methods [verb]
 
         public override string ToString() {
-            var c = CultureInfo.InvariantCulture;
-            var bands = string.Join("/", new List<double>(BandsDB).ConvertAll(x => x.ToString("F1", c)));
-            return $"{(IsGood ? "OK" : "NG")} peak={Peak.ToString("F3", c)} likeness={Likeness.ToString("F3", c)} lag_ms={LagMilliseconds} gain_db={GainDB.ToString("F1", c)} gap_ms={GapMilliseconds} bands_db={bands} part_lags_ms={string.Join("/", PartLagsMilliseconds)} part_gains_db={string.Join("/", new List<double>(PartGainsDB).ConvertAll(x => x.ToString("F1", c)))}{(IsGood ? "" : " reason=" + Reason)}";
+            var culture = CultureInfo.InvariantCulture;
+            var bands = string.Join("/", new List<double>(BandsDB).ConvertAll(x => x.ToString("F1", culture)));
+            return $"{(IsGood ? "OK" : "NG")} peak={Peak.ToString("F3", culture)} match={Match.ToString("F3", culture)} delay_ms={DelayMilliseconds} gain_db={GainDB.ToString("F1", culture)} gap_ms={GapMilliseconds} bands_db={bands} part_delays_ms={string.Join("/", PartDelaysMilliseconds)} part_gains_db={string.Join("/", new List<double>(PartGainsDB).ConvertAll(x => x.ToString("F1", culture)))}{(IsGood ? "" : " reason=" + Reason)}";
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // private Methods [verb, verb phrases]
+        // private static Methods [verb]
 
-        void lookAtParts(double[] heard, double[] song, int lag, int many) {
-            var (lags, gains) = (new List<int>(), new List<double>());
-            var size = many / PARTS;
-            for (var from = 0; size > 0 && from + size <= many; from += size) {
-                var part = song[from..(from + size)];
-                var (best, best_lag) = (-2.0, lag);
-                for (var i = Math.Max(lag - PART_LAG, 0); i <= lag + PART_LAG && from + i + size <= heard.Length; i++) {
-                    var likeness = likenessOf(heard: heard, song: part, lag: from + i);
-                    if (likeness > best) { (best, best_lag) = (likeness, i); }
-                }
-                lags.Add((int) Math.Round(best_lag * WINDOW_SECONDS * 1000));
-                gains.Add(dB(power: energyOf(loudness: heard, from: from + best_lag, many: size) / Math.Max(energyOf(loudness: part, from: 0, many: size), 1e-12)));
-            }
-            (PartLagsMilliseconds, PartGainsDB) = (lags, gains);
-        }
+        static double inDB(double power) => 10 * Math.Log10(Math.Max(power, 1e-15));
 
-        ///////////////////////////////////////////////////////////////////////////////////////////////
-        // private static Methods [verb, verb phrases]
-
-        static double dB(double power) => 10 * Math.Log10(Math.Max(power, 1e-15));
-
-        static double[] loudnessOf(float[] sound, int rate) {
-            var loudness = new double[(int) (sound.Length / (rate * WINDOW_SECONDS))];
-            for (var i = 0; i < loudness.Length; i++) {
+        static double[] levelsOf(float[] sound, int rate) {
+            var levels = new double[(int) (sound.Length / (rate * WINDOW_SECONDS))];
+            for (var i = 0; i < levels.Length; i++) {
                 var from = (int) (i * rate * WINDOW_SECONDS);
                 var to = (int) ((i + 1) * rate * WINDOW_SECONDS);
                 var sum = 0.0;
                 for (var k = from; k < to; k++) { sum += sound[k] * (double) sound[k]; }
-                loudness[i] = Math.Sqrt(sum / (to - from));
+                levels[i] = Math.Sqrt(sum / (to - from));
             }
-            return loudness;
+            return levels;
         }
 
-        static double[] smoothOf(double[] loudness) {
-            var smooth = new double[loudness.Length];
+        static double[] smoothOf(double[] levels) {
+            var smooth = new double[levels.Length];
             for (var i = 0; i < smooth.Length; i++) {
                 var (from, to) = (Math.Max(i - SMOOTH, 0), Math.Min(i + SMOOTH, smooth.Length - 1));
-                smooth[i] = Math.Sqrt(energyOf(loudness: loudness, from: from, many: to - from + 1) / (to - from + 1));
+                smooth[i] = Math.Sqrt(energyOf(levels: levels, from: from, many: to - from + 1) / (to - from + 1));
             }
             return smooth;
         }
 
-        static double energyOf(double[] loudness, int from, int many) {
+        static double energyOf(double[] levels, int from, int many) {
             var sum = 0.0;
-            for (var i = from; i < from + many; i++) { sum += loudness[i] * loudness[i]; }
+            for (var i = from; i < from + many; i++) { sum += levels[i] * levels[i]; }
             return sum;
         }
 
-        static double likenessOf(double[] heard, double[] song, int lag) {
-            var many = Math.Min(song.Length, heard.Length - lag);
-            double x = 0, y = 0, xx = 0, yy = 0, xy = 0;
+        static double matchOf(double[] heard, double[] song, int delay) {
+            var many = Math.Min(song.Length, heard.Length - delay);
+            double x = 0, y = 0, square_x = 0, square_y = 0, both = 0;
             for (var i = 0; i < many; i++) {
-                var (a, b) = (heard[i + lag], song[i]);
-                x += a; y += b; xx += a * a; yy += b * b; xy += a * b;
+                var (one, other) = (heard[i + delay], song[i]);
+                x += one; y += other; square_x += one * one; square_y += other * other; both += one * other;
             }
-            var under = Math.Sqrt(Math.Max(xx - x * x / many, 0) * Math.Max(yy - y * y / many, 0));
-            return under < 1e-12 ? 0 : (xy - x * y / many) / under;
+            var under = Math.Sqrt(Math.Max(square_x - x * x / many, 0) * Math.Max(square_y - y * y / many, 0));
+            return under < 1e-12 ? 0 : (both - x * y / many) / under;
         }
 
-        static int gapOf(double[] heard, double[] song, int lag, int many, double gain) {
+        static int gapOf(double[] heard, double[] song, int delay, int many, double gain) {
             var loudest = 0.0;
             foreach (var value in song) { loudest = Math.Max(loudest, value); }
             var (gap, run) = (0, 0);
             for (var i = 1; i < many - 1; i++) {
                 var wanted = Math.Min(song[i], Math.Min(song[i - 1], song[i + 1]));
-                run = wanted > loudest * QUIET && heard[i + lag] < wanted * gain * GAP ? run + 1 : 0;
+                run = wanted > loudest * QUIET && heard[i + delay] < wanted * gain * GAP ? run + 1 : 0;
                 gap += run == GAP_WINDOWS ? GAP_WINDOWS : run > GAP_WINDOWS ? 1 : 0;
             }
             return gap;
@@ -232,18 +216,37 @@ namespace MidiPlayer.Check {
 
         // the mean power of what is about the given height.
         static double powerOf(float[] sound, int rate, double from, double seconds, double band) {
-            var w = 2 * Math.PI * band / rate;
-            var alpha = Math.Sin(w) / 2;
-            var (b, a1, a2) = (alpha / (1 + alpha), -2 * Math.Cos(w) / (1 + alpha), (1 - alpha) / (1 + alpha));
+            var turn = 2 * Math.PI * band / rate;
+            var narrow = Math.Sin(turn) / 2;
+            var (gain, back1, back2) = (narrow / (1 + narrow), -2 * Math.Cos(turn) / (1 + narrow), (1 - narrow) / (1 + narrow));
             double x1 = 0, x2 = 0, y1 = 0, y2 = 0, sum = 0;
             var begin = (int) (from * rate);
             var end = Math.Min((int) ((from + seconds) * rate), sound.Length);
             for (var i = begin; i < end; i++) {
-                var y = b * (sound[i] - x2) - a1 * y1 - a2 * y2;
+                var y = gain * (sound[i] - x2) - back1 * y1 - back2 * y2;
                 (x2, x1, y2, y1) = (x1, sound[i], y1, y);
                 sum += y * y;
             }
             return sum / Math.Max(end - begin, 1);
+        }
+
+        ///////////////////////////////////////////////////////////////////////////////////////////////
+        // private Methods [verb]
+
+        void lookAtParts(double[] heard, double[] song, int delay, int many) {
+            var (delays, gains) = (new List<int>(), new List<double>());
+            var size = many / PARTS;
+            for (var from = 0; size > 0 && from + size <= many; from += size) {
+                var part = song[from..(from + size)];
+                var (best, best_delay) = (-2.0, delay);
+                for (var i = Math.Max(delay - PART_DELAY, 0); i <= delay + PART_DELAY && from + i + size <= heard.Length; i++) {
+                    var match = matchOf(heard: heard, song: part, delay: from + i);
+                    if (match > best) { (best, best_delay) = (match, i); }
+                }
+                delays.Add((int) Math.Round(best_delay * WINDOW_SECONDS * 1000));
+                gains.Add(inDB(power: energyOf(levels: heard, from: from + best_delay, many: size) / Math.Max(energyOf(levels: part, from: 0, many: size), 1e-12)));
+            }
+            (PartDelaysMilliseconds, PartGainsDB) = (delays, gains);
         }
     }
 }

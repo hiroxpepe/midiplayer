@@ -13,7 +13,12 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#nullable enable
+
 namespace MidiPlayer.Droid {
+    ///////////////////////////////////////////////////////////////////////////////////////////////////
+    // public Classes
+
     /// <summary>
     /// a text in a room of a given width. one that is too long waits, goes left one time till its head is back, and
     /// stops there; at rest its end is cut.
@@ -22,8 +27,6 @@ namespace MidiPlayer.Droid {
     /// h.adachi (STUDIO MeowToon)
     /// </author>
     public sealed class LongText {
-#nullable enable
-
         ///////////////////////////////////////////////////////////////////////////////////////////////
         // Const [nouns]
 
@@ -33,20 +36,14 @@ namespace MidiPlayer.Droid {
         const float SPEED = 55; // in a second
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // Fields [nouns, noun phrases]
+        // Fields
 
         readonly Face _face;
-
         readonly float _size;
-
         string _text = string.Empty;
-
         string _cut = string.Empty; // what is seen at rest
-
         float _width = -1; // less than 0: not known yet
-
         float _room;
-
         long _from; // the time when the text was given
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
@@ -59,12 +56,11 @@ namespace MidiPlayer.Droid {
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // Properties [noun, noun phrase, adjective]
+        // public Properties [noun, adjective]
 
         public string Text {
             get => _text;
         }
-
         public bool IsMoving { get; private set; }
 
         /// <summary>
@@ -75,7 +71,7 @@ namespace MidiPlayer.Droid {
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // public Methods [verb, verb phrases]
+        // public Methods [verb]
 
         /// <summary>
         /// the same text as before goes on as it was.
@@ -101,26 +97,26 @@ namespace MidiPlayer.Droid {
         public void DrawStill(IPaper paper, float x, float y, uint color, bool is_center = false) {
             measure(paper: paper);
             if (IsMoving || _text.Length == 0) { return; }
-            paper.Text(_cut, is_center && _width <= _room ? x + (_room - _width) / 2 : x, y, _face, _size, color);
+            paper.Text(text: _cut, x: is_center && _width <= _room ? x + (_room - _width) / 2 : x, y: y, face: _face, size: _size, color: color);
         }
 
         public void DrawMoving(IPaper paper, float x, float y, uint color, long now) {
             if (!IsMoving) { return; }
             var way = (now - _from - WAIT_MILLISECONDS) / 1000f * SPEED;
-            paper.Clip(x, y - _size * 1.2f, _room, _size * 1.6f);
-            paper.Text(_text, x - way, y, _face, _size, color);
-            paper.Text(_text, x - way + _width + GAP, y, _face, _size, color);
-            paper.Unclip();
+            paper.SetEdge(x: x, y: y - _size * 1.2f, width: _room, height: _size * 1.6f);
+            paper.Text(text: _text, x: x - way, y: y, face: _face, size: _size, color: color);
+            paper.Text(text: _text, x: x - way + _width + GAP, y: y, face: _face, size: _size, color: color);
+            paper.ClearEdge();
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // private Methods [verb, verb phrases]
+        // private Methods [verb]
 
         void measure(IPaper paper) {
             if (_width >= 0) { return; }
-            _width = paper.WidthOf(_text, _face, _size);
+            _width = paper.WidthOf(text: _text, face: _face, size: _size);
             _cut = _text;
-            for (var end = _text.Length - 1; end > 0 && paper.WidthOf(_cut, _face, _size) > _room; end--) {
+            for (var end = _text.Length - 1; end > 0 && paper.WidthOf(text: _cut, face: _face, size: _size) > _room; end--) {
                 if (char.IsLowSurrogate(_text[end])) { continue; } // the two halves of one letter go together
                 _cut = _text.Substring(0, end).TrimEnd() + DOTS;
             }

@@ -13,10 +13,15 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#nullable enable
+
 using System;
 using System.IO;
 
 namespace MidiPlayer {
+    ///////////////////////////////////////////////////////////////////////////////////////////////////
+    // public Classes
+
     /// <summary>
     /// the log: one line for each message, in a file of the day.
     /// </summary>
@@ -24,17 +29,14 @@ namespace MidiPlayer {
     /// h.adachi (STUDIO MeowToon)
     /// </author>
     public static class Log {
-#nullable enable
-
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // static Fields [nouns, noun phrases]
+        // private static Fields
 
-        static readonly object _lock = new();
-
+        static readonly object LOCK = new();
         static string? _dir;
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // public static Methods [verb, verb phrases]
+        // public static Methods [verb]
 
         /// <summary>
         /// says where the files go. with no call of this, nothing is written.
@@ -51,12 +53,12 @@ namespace MidiPlayer {
         public static void Info(string target) => write(level: "INFO", target: target);
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // private static Methods [verb, verb phrases]
+        // private static Methods [verb]
 
         static void write(string level, string target) {
             if (_dir is null) { return; }
             var now = DateTime.Now;
-            lock (_lock) {
+            lock (LOCK) {
                 try {
                     File.AppendAllText(path: Path.Combine(_dir, $"app-{now:yyyy-MM-dd}.log"), contents: $"{now:HH:mm:ss.fff} [{level}] {target}{Environment.NewLine}");
                 } catch (IOException) {

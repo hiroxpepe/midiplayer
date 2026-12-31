@@ -13,12 +13,18 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#nullable enable
+
 using System;
 using System.Globalization;
 using System.IO;
 using System.Threading;
+using MidiPlayer.FluidSynth;
 
 namespace MidiPlayer.Check {
+    ///////////////////////////////////////////////////////////////////////////////////////////////////
+    // internal Classes
+
     /// <summary>
     /// plays the beginning of a song as the player does, hears what comes out of the PC, and says if it is that song.
     /// </summary>
@@ -26,8 +32,6 @@ namespace MidiPlayer.Check {
     /// h.adachi (STUDIO MeowToon)
     /// </author>
     static class Program {
-#nullable enable
-
         ///////////////////////////////////////////////////////////////////////////////////////////////
         // Const [nouns]
 
@@ -37,19 +41,19 @@ namespace MidiPlayer.Check {
         const string SETTINGS = "conf/app_conf.json";
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // static Methods [verb, verb phrases]
+        // internal static Methods [verb]
 
         /// <summary>
         /// usage: MidiPlayer.Check [the sound font] [the song]. with none, those that the window has in its settings are
         /// taken: it is run in the folder of the window. the result is 0 when it is good.
         /// </summary>
-        static int Main(string[] args) {
+        internal static int Main(string[] args) {
             try {
                 if (args.Length < 2 && !File.Exists(path: SETTINGS)) {
                     Console.WriteLine($"sound_check: NG reason=the window has no settings yet: {Path.GetFullPath(path: SETTINGS)}");
                     return 1;
                 }
-                Conf.Load();
+                Config.Load();
                 var font = args.Length < 2 ? Env.SoundFontPath : args[0];
                 var song = args.Length < 2 ? Env.MidiFilePath : args[1];
                 foreach (var path in new[] { font, song }) {
@@ -77,6 +81,9 @@ namespace MidiPlayer.Check {
                 return 1;
             }
         }
+
+        ///////////////////////////////////////////////////////////////////////////////////////////////
+        // private static Methods [verb]
 
         static float peakOf(float[] sound) {
             var peak = 0f;

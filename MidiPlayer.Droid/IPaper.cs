@@ -13,15 +13,23 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#nullable enable
+
 namespace MidiPlayer.Droid {
+    ///////////////////////////////////////////////////////////////////////////////////////////////////
+    // public Enums [noun]
+
     /// <summary>
     /// the letters of the screen.
     /// </summary>
     public enum Face {
         Key,
-        Logo,
+        Title,
         Glass
     }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////////////
+    // public Interfaces
 
     /// <summary>
     /// what the screen is drawn on. a color is 0xAARRGGBB, and all sizes are those of a screen 390 wide.
@@ -30,7 +38,8 @@ namespace MidiPlayer.Droid {
     /// h.adachi (STUDIO MeowToon)
     /// </author>
     public interface IPaper {
-#nullable enable
+        ///////////////////////////////////////////////////////////////////////////////////////////////
+        // private Methods [verb]
 
         void Box(float x, float y, float width, float height, float round, uint color);
 
@@ -44,10 +53,10 @@ namespace MidiPlayer.Droid {
         float WidthOf(string text, Face face, float size);
 
         /// <summary>
-        /// till Unclip, nothing is drawn out of the box.
+        /// till ClearEdge, nothing is drawn out of the box.
         /// </summary>
-        void Clip(float x, float y, float width, float height);
+        void SetEdge(float x, float y, float width, float height);
 
-        void Unclip();
+        void ClearEdge();
     }
 }

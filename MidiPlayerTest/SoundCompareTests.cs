@@ -14,22 +14,22 @@ namespace MidiPlayerTest.Check {
         const int PC_RATE = 48000;
 
         [Test]
-        public void TheSameSongIsGoodWithALagAnotherRateAndAnotherVolume() {
+        public void TheSameSongIsGoodWithADelayAnotherRateAndAnotherVolume() {
             var result = SoundCompare.Of(heard: heardOf(seconds_before: 0.73, volume: 0.25), heard_rate: PC_RATE, song: songOf(SONG_RATE), song_rate: SONG_RATE);
             Assert.That(result.IsGood, Is.True, result.Reason);
-            Assert.That(result.LagMilliseconds, Is.EqualTo(730).Within(20));
+            Assert.That(result.DelayMilliseconds, Is.EqualTo(730).Within(20));
             Assert.That(result.GainDB, Is.EqualTo(-12).Within(0.5));
             Assert.That(result.GapMilliseconds, Is.EqualTo(0));
         }
 
         [Test]
-        public void ASongThatIsSlowIsBadAndTheLagsSayIt() {
+        public void ASongThatIsSlowIsBadAndTheDelaysSayIt() {
             var song = heardOf(seconds_before: 0.5, volume: 1);
             var slow = Enumerable.Range(0, song.Length).Select(i => song[(int) (i * 0.98)]).ToArray();
             var result = SoundCompare.Of(slow, PC_RATE, songOf(SONG_RATE), SONG_RATE);
             Assert.That(result.IsGood, Is.False, result.ToString());
-            Assert.That(result.PartLagsMilliseconds, Is.Ordered);
-            Assert.That(result.PartLagsMilliseconds.Last() - result.PartLagsMilliseconds.First(), Is.GreaterThan(40));
+            Assert.That(result.PartDelaysMilliseconds, Is.Ordered);
+            Assert.That(result.PartDelaysMilliseconds.Last() - result.PartDelaysMilliseconds.First(), Is.GreaterThan(40));
         }
 
         [Test]

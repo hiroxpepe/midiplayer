@@ -22,6 +22,7 @@ using System.Windows.Forms;
 
 using MidiPlayer.Midi;
 
+using MidiPlayer.FluidSynth;
 namespace MidiPlayer.Win64 {
     /// <summary>
     /// the main window. it asks the synth for what it shows, some times in a second.
@@ -70,7 +71,7 @@ namespace MidiPlayer.Win64 {
         // EventHandler
 
         async void MainForm_Load(object sender, EventArgs e) {
-            Conf.Load();
+            Config.Load();
             initializeControl();
             _timer.Tick += timer_Tick;
             _timer.Start();
@@ -94,7 +95,7 @@ namespace MidiPlayer.Win64 {
                 return;
             }
             Env.SoundFontPath = path;
-            Conf.Save();
+            Config.Save();
         }
 
         /// <summary>
@@ -105,7 +106,7 @@ namespace MidiPlayer.Win64 {
             _midi_file_path = path;
             _playlist.Load(file_path: path);
             Env.MidiFilePath = path;
-            Conf.Save();
+            Config.Save();
             if (_is_wanted) { playNext(); } else { showTitle(); }
         }
 

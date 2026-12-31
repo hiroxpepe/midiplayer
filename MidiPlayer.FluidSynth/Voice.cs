@@ -13,7 +13,12 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-namespace MidiPlayer {
+#nullable enable
+
+namespace MidiPlayer.FluidSynth {
+    ///////////////////////////////////////////////////////////////////////////////////////////////////
+    // public Classes
+
     /// <summary>
     /// one sound of a sound font.
     /// </summary>
@@ -21,14 +26,15 @@ namespace MidiPlayer {
     /// h.adachi (STUDIO MeowToon)
     /// </author>
     public sealed class Voice {
-#nullable enable
+        ///////////////////////////////////////////////////////////////////////////////////////////////
+        // Const [nouns]
+
+        const int NUMBER_BITS = 7;
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
         // Const [nouns]
 
         public const int DRUM_BANK = 128;
-
-        const int NUMBER_BITS = 7;
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
         // Constructor
@@ -40,33 +46,33 @@ namespace MidiPlayer {
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // Properties [noun, noun phrase, adjective]
+        // public Properties [noun, adjective]
 
         public int Bank { get; }
-
         public int Program { get; }
-
         public string Name { get; }
-
         public bool IsDrum {
             get => Bank == DRUM_BANK;
         }
 
+        ///////////////////////////////////////////////////////////////////////////////////////////////
+        // internal Properties [noun, adjective]
+
         /// <summary>
         /// the bank and the program in one number, so two threads can hand it over in one step.
         /// </summary>
-        internal int Id {
-            get => idOf(bank: Bank, program: Program);
+        internal int ID {
+            get => IDOf(bank: Bank, program: Program);
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // internal static Methods [verb, verb phrases]
+        // internal static Methods [verb]
 
-        internal static int idOf(int bank, int program) {
+        internal static int IDOf(int bank, int program) {
             return bank << NUMBER_BITS | program;
         }
 
-        internal static (int bank, int program) numbersOf(int id) {
+        internal static (int bank, int program) NumbersOf(int id) {
             return (id >> NUMBER_BITS, id & (1 << NUMBER_BITS) - 1);
         }
     }

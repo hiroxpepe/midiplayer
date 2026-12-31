@@ -13,12 +13,17 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
 
 namespace MidiPlayer.Midi {
+    ///////////////////////////////////////////////////////////////////////////////////////////////////
+    // public Classes
+
     /// <summary>
     /// the names and the midi channels of the tracks of an smf file.
     /// </summary>
@@ -26,8 +31,6 @@ namespace MidiPlayer.Midi {
     /// h.adachi (STUDIO MeowToon)
     /// </author>
     public class StandardMidiFile {
-#nullable enable
-
         ///////////////////////////////////////////////////////////////////////////////////////////////
         // Const [nouns]
 
@@ -42,20 +45,11 @@ namespace MidiPlayer.Midi {
         const int SHIFT_JIS = 932;
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // Fields [nouns, noun phrases]
+        // Fields
 
         readonly List<(string name, int channel)> _track_list = new();
-
         readonly List<(int tick, int tempo)> _tempo_list = new();
-
         readonly int _division;
-
-        ///////////////////////////////////////////////////////////////////////////////////////////////
-        // static Constructor
-
-        static StandardMidiFile() {
-            Encoding.RegisterProvider(provider: CodePagesEncodingProvider.Instance);
-        }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
         // Constructor
@@ -80,7 +74,14 @@ namespace MidiPlayer.Midi {
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // Properties [noun, noun phrase, adjective] 
+        // static Constructor
+
+        static StandardMidiFile() {
+            Encoding.RegisterProvider(provider: CodePagesEncodingProvider.Instance);
+        }
+
+        ///////////////////////////////////////////////////////////////////////////////////////////////
+        // public Properties [noun, adjective]
 
         /// <summary>
         /// the tracks that play, in the order of the file. a track with no message of a channel is left out.
@@ -90,7 +91,7 @@ namespace MidiPlayer.Midi {
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // public Methods [verb, verb phrases]
+        // public Methods [verb]
 
         /// <summary>
         /// the time from the beginning of the song to the tick.
@@ -108,7 +109,39 @@ namespace MidiPlayer.Midi {
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // private Methods [verb, verb phrases]
+        // private static Methods [verb]
+
+        static bool isPart(byte[] data, int offset, string name) {
+            return Encoding.ASCII.GetString(bytes: data, index: offset, count: name.Length) == name;
+        }
+
+        static int lengthAt(byte[] data, int offset) {
+            return data[offset] << 24 | data[offset + 1] << 16 | data[offset + 2] << 8 | data[offset + 3];
+        }
+
+        static int numberAt(ReadOnlySpan<byte> data, ref int at) {
+            var value = 0;
+            for (var i = 0; i < 4 && at < data.Length; i++) {
+                var part = data[at++];
+                value = value << 7 | part & 0x7F;
+                if (part < 0x80) { break; }
+            }
+            return value;
+        }
+
+        /// <summary>
+        /// a name says nothing of its form: what is no true UTF-8 is read as Shift_JIS.
+        /// </summary>
+        static string textOf(ReadOnlySpan<byte> data) {
+            try {
+                return new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(bytes: data).TrimEnd('\0');
+            } catch (DecoderFallbackException) {
+                return Encoding.GetEncoding(codepage: SHIFT_JIS).GetString(bytes: data).TrimEnd('\0');
+            }
+        }
+
+        ///////////////////////////////////////////////////////////////////////////////////////////////
+        // private Methods [verb]
 
         /// <summary>
         /// reads the name, the first channel and each tempo of a track. a track that is cut off gives what it has.
@@ -139,38 +172,6 @@ namespace MidiPlayer.Midi {
                 }
             }
             return (name ?? string.Empty, channel);
-        }
-
-        ///////////////////////////////////////////////////////////////////////////////////////////////
-        // private static Methods [verb, verb phrases]
-
-        static bool isPart(byte[] data, int offset, string name) {
-            return Encoding.ASCII.GetString(bytes: data, index: offset, count: name.Length) == name;
-        }
-
-        static int lengthAt(byte[] data, int offset) {
-            return data[offset] << 24 | data[offset + 1] << 16 | data[offset + 2] << 8 | data[offset + 3];
-        }
-
-        static int numberAt(ReadOnlySpan<byte> data, ref int at) {
-            var value = 0;
-            for (var i = 0; i < 4 && at < data.Length; i++) {
-                var part = data[at++];
-                value = value << 7 | part & 0x7F;
-                if (part < 0x80) { break; }
-            }
-            return value;
-        }
-
-        /// <summary>
-        /// a name says nothing of its form: what is no true UTF-8 is read as Shift_JIS.
-        /// </summary>
-        static string textOf(ReadOnlySpan<byte> data) {
-            try {
-                return new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(bytes: data).TrimEnd('\0');
-            } catch (DecoderFallbackException) {
-                return Encoding.GetEncoding(codepage: SHIFT_JIS).GetString(bytes: data).TrimEnd('\0');
-            }
         }
     }
 }

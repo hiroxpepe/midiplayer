@@ -13,43 +13,44 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#nullable enable
+
 using Android.Content.Res;
 using Android.Graphics;
 
 namespace MidiPlayer.Droid {
+    ///////////////////////////////////////////////////////////////////////////////////////////////////
+    // public Classes
+
     /// <summary>
     /// draws on the canvas of a view.
     /// </summary>
     /// <author>
     /// h.adachi (STUDIO MeowToon)
     /// </author>
-    public sealed class AndroidPaper : IPaper {
-
+    public sealed class PhonePaper : IPaper {
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // Fields [nouns, noun phrases]
+        // Fields
 
         readonly Paint _paint = new(PaintFlags.AntiAlias);
-
         readonly Paint _letter = new(PaintFlags.AntiAlias | PaintFlags.SubpixelText);
-
         readonly Path _arrow = new();
-
         readonly Typeface?[] _faces; // a letter that a face does not have is taken from those of the phone
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
         // Constructor
 
-        public AndroidPaper(AssetManager assets) {
-            _faces = new[] { faceOf(assets, "key.ttf", "'wght' 600"), faceOf(assets, "logo.ttf", "'wght' 700"), Typeface.CreateFromAsset(assets, "glass.ttf") };
+        public PhonePaper(AssetManager assets) {
+            _faces = new[] { faceOf(assets: assets, file: "key.ttf", weight: "'wght' 600"), faceOf(assets: assets, file: "logo.ttf", weight: "'wght' 700"), Typeface.CreateFromAsset(assets, "glass.ttf") };
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // Properties [noun, noun phrase, adjective]
+        // public Properties [noun, adjective]
 
         public Canvas Canvas { get; set; } = null!;
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // public Methods [verb, verb phrases]
+        // public Methods [verb]
 
         public void Box(float x, float y, float width, float height, float round, uint color) {
             _paint.Color = new Color(unchecked((int) color));
@@ -81,23 +82,26 @@ namespace MidiPlayer.Droid {
             return _letter.MeasureText(text);
         }
 
-        public void Clip(float x, float y, float width, float height) {
+        public void SetEdge(float x, float y, float width, float height) {
             Canvas.Save();
             Canvas.ClipRect(x, y, x + width, y + height);
         }
 
-        public void Unclip() {
+        public void ClearEdge() {
             Canvas.Restore();
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // private Methods [verb, verb phrases]
+        // private static Methods [verb]
 
         static Typeface? faceOf(AssetManager assets, string file, string weight) {
             using var builder = new Typeface.Builder(assets, file);
             builder.SetFontVariationSettings(weight);
             return builder.Build();
         }
+
+        ///////////////////////////////////////////////////////////////////////////////////////////////
+        // private Methods [verb]
 
         void take(Face face, float size) {
             _letter.SetTypeface(_faces[(int) face]);

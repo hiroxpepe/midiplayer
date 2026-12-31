@@ -13,9 +13,15 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
+using MidiPlayer.FluidSynth;
 
 namespace MidiPlayer.Droid {
+    ///////////////////////////////////////////////////////////////////////////////////////////////////
+    // public Classes
+
     /// <summary>
     /// the voices of a sound font that are seen together: eight programs, with all their banks, or all the drums.
     /// </summary>
@@ -23,12 +29,13 @@ namespace MidiPlayer.Droid {
     /// h.adachi (STUDIO MeowToon)
     /// </author>
     public sealed class VoiceFamily {
-#nullable enable
-
         ///////////////////////////////////////////////////////////////////////////////////////////////
         // Const [nouns]
 
         const int SIZE = 8;
+
+        ///////////////////////////////////////////////////////////////////////////////////////////////
+        // private static Fields
 
         static readonly string[] NAMES = {
             "PIANO", "BELLS", "ORGAN", "GUITAR", "BASS", "STRINGS", "ENSEMBLE", "BRASS",
@@ -44,14 +51,13 @@ namespace MidiPlayer.Droid {
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // Properties [noun, noun phrase, adjective]
+        // public Properties [noun, adjective]
 
         public string Name { get; }
-
         public IReadOnlyList<Voice> Voices { get; }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // public static Methods [verb, verb phrases]
+        // public static Methods [verb]
 
         /// <summary>
         /// a family with no voice is left out.

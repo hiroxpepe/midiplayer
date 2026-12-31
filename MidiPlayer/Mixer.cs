@@ -1,4 +1,4 @@
-﻿/*
+/*
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 2 of the License, or
@@ -13,10 +13,15 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#nullable enable
+
 using System.ComponentModel;
 using System.Linq;
 
 namespace MidiPlayer {
+    ///////////////////////////////////////////////////////////////////////////////////////////////////
+    // public Classes
+
     /// <summary>
     /// Mixer object.
     /// </summary>
@@ -24,18 +29,15 @@ namespace MidiPlayer {
     /// h.adachi (STUDIO MeowToon)
     /// </author>
     public static class Mixer {
-#nullable enable
-
         ///////////////////////////////////////////////////////////////////////////////////////////////
         // Const [nouns]
 
         const int MIDI_TRACK_BASE = 0;
         const int MIDI_TRACK_COUNT = 16;
-
         const int TO_ONE_BASED = 1;
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // Fields [nouns, noun phrases]
+        // private static Fields
 
         /// <summary>
         /// a Dictionary object that holds faders.
@@ -58,12 +60,12 @@ namespace MidiPlayer {
         /// <summary>
         /// func object to be called when a fader is selected.
         /// </summary>
-        static PropertyChangedEventHandler? _on_selected;
+        static PropertyChangedEventHandler? _on_select;
 
         /// <summary>
         /// func object to be called when a fader is updated.
         /// </summary>
-        static PropertyChangedEventHandler? _on_updated;
+        static PropertyChangedEventHandler? _on_update;
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
         // static Constructor
@@ -82,7 +84,7 @@ namespace MidiPlayer {
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // Events [verb, verb phrase] 
+        // public static Events [verb, verb phrase]
 
         /// <summary>
         /// selected event handler.
@@ -91,8 +93,8 @@ namespace MidiPlayer {
         /// called when Mixer's channel is clicked.<br/>
         /// </note>
         public static event PropertyChangedEventHandler? Selected {
-            add => _on_selected += value;
-            remove => _on_selected -= value;
+            add => _on_select += value;
+            remove => _on_select -= value;
         }
 
         /// <summary>
@@ -102,12 +104,12 @@ namespace MidiPlayer {
         /// called when Fader's properties change.<br/>
         /// </note>
         public static event PropertyChangedEventHandler? Updated {
-            add => _on_updated += value;
-            remove => _on_updated -= value;
+            add => _on_update += value;
+            remove => _on_update -= value;
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // public static Properties [noun, noun phrase, adjective]
+        // public static Properties [noun, adjective]
 
         /// <summary>
         /// get selected fader number.
@@ -120,8 +122,8 @@ namespace MidiPlayer {
             set {
                 _previous = _current;
                 _current = value;
-                Log.Info($"current: {_current}");
-                _on_selected(null, new(nameof(Current)));
+                Log.Info(target: $"current: {_current}");
+                _on_select(null, new(nameof(Current)));
             }
         }
 
@@ -133,7 +135,7 @@ namespace MidiPlayer {
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // public static Methods [verb, verb phrases]
+        // public static Methods [verb]
 
         /// <summary>
         /// get the current fader.
@@ -157,26 +159,24 @@ namespace MidiPlayer {
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // private static Methods [verb, verb phrases]
+        // private static Methods [verb]
 
         /// <summary>
         /// called when a fader value is updated.
         /// </summary>
         static void onUpdate(object sender, PropertyChangedEventArgs e) {
-            _on_updated(sender, e);
+            _on_update(sender, e);
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // inner Classes
+        // public inner Classes
 
         /// <summary>
         /// Fader class.
         /// </summary>
         public class Fader {
-#nullable enable
-
             ///////////////////////////////////////////////////////////////////////////////////////////
-            // Fields [nouns, noun phrases]
+            // Fields
 
             /// <summary>
             /// a track index value of a fader.
@@ -247,7 +247,7 @@ namespace MidiPlayer {
             }
 
             ///////////////////////////////////////////////////////////////////////////////////////////
-            // Events [verb, verb phrase] 
+            // internal Events [verb, verb phrase]
 
             /// <summary>
             /// updated event handler.
@@ -255,7 +255,7 @@ namespace MidiPlayer {
             internal event PropertyChangedEventHandler? Updated;
 
             ///////////////////////////////////////////////////////////////////////////////////////////
-            // Properties [noun, noun phrase, adjective]
+            // public Properties [noun, adjective]
 
             /// <summary>
             /// a track index value of a fader.

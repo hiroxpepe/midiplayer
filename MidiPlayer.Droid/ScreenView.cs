@@ -13,12 +13,17 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#nullable enable
+
 using Android.Content;
 using Android.Graphics;
 using Android.OS;
 using Android.Views;
 
 namespace MidiPlayer.Droid {
+    ///////////////////////////////////////////////////////////////////////////////////////////////////
+    // public Classes
+
     /// <summary>
     /// shows the screen, and gives it the fingers. what does not move is kept as a list of the drawing, so a frame costs little.
     /// </summary>
@@ -26,18 +31,13 @@ namespace MidiPlayer.Droid {
     /// h.adachi (STUDIO MeowToon)
     /// </author>
     public sealed class ScreenView : View {
-
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // Fields [nouns, noun phrases]
+        // Fields
 
         readonly PlayScreen _screen;
-
-        readonly AndroidPaper _paper;
-
+        readonly PhonePaper _paper;
         readonly RenderNode _still = new("still");
-
         bool _is_recorded;
-
         float _scale = 1;
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
@@ -45,11 +45,11 @@ namespace MidiPlayer.Droid {
 
         public ScreenView(Context context, PlayScreen screen) : base(context) {
             _screen = screen;
-            _paper = new AndroidPaper(context.Assets!);
+            _paper = new PhonePaper(context.Assets!);
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // public Methods [verb, verb phrases]
+        // public Methods [verb]
 
         public override bool OnTouchEvent(MotionEvent? e) {
             if (e == null) { return false; }
@@ -74,14 +74,14 @@ namespace MidiPlayer.Droid {
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // protected Methods [verb, verb phrases]
+        // protected Methods [verb]
 
         protected override void OnSizeChanged(int w, int h, int oldw, int oldh) {
             base.OnSizeChanged(w, h, oldw, oldh);
             if (w == 0 || h == 0) { return; }
             _scale = w / PlayScreen.WIDTH;
             _still.SetPosition(0, 0, w, h);
-            _screen.Resize(height: h / _scale);
+            _screen.SetHeight(height: h / _scale);
         }
 
         protected override void OnDraw(Canvas canvas) {
@@ -101,13 +101,13 @@ namespace MidiPlayer.Droid {
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // private Methods [verb, verb phrases]
+        // private Methods [verb]
 
         void draw(Canvas canvas, bool is_still) {
             _paper.Canvas = canvas;
             canvas.Save();
             canvas.Scale(_scale, _scale);
-            if (is_still) { _screen.DrawStill(_paper); } else { _screen.DrawMoving(_paper); }
+            if (is_still) { _screen.DrawStill(paper: _paper); } else { _screen.DrawMoving(paper: _paper); }
             canvas.Restore();
         }
     }

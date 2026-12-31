@@ -13,6 +13,8 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#nullable enable
+
 using System;
 using Android.App;
 using Android.Content;
@@ -20,6 +22,9 @@ using Android.Content.PM;
 using Android.OS;
 
 namespace MidiPlayer.Droid {
+    ///////////////////////////////////////////////////////////////////////////////////////////////////
+    // public Classes
+
     /// <summary>
     /// keeps the app alive while a song plays with the screen off, or under another app.
     /// </summary>
@@ -28,21 +33,19 @@ namespace MidiPlayer.Droid {
     /// </author>
     [Service(Exported = false, ForegroundServiceType = ForegroundService.TypeMediaPlayback)]
     public class PlayService : Service {
-
         ///////////////////////////////////////////////////////////////////////////////////////////////
         // Const [nouns]
 
         const int NOTICE_ID = 1;
-
         const string CHANNEL_ID = "midiplayer_play";
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // Fields [nouns, noun phrases]
+        // Fields
 
         PowerManager.WakeLock? _wake_lock;
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // public Methods [verb, verb phrases]
+        // public Methods [verb]
 
         public override IBinder? OnBind(Intent? intent) {
             return null;

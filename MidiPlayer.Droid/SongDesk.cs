@@ -13,13 +13,18 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.IO;
-
+using MidiPlayer.FluidSynth;
 using MidiPlayer.Midi;
 
 namespace MidiPlayer.Droid {
+    ///////////////////////////////////////////////////////////////////////////////////////////////////
+    // public Classes
+
     /// <summary>
     /// plays the songs of a folder one after another. it knows nothing of the phone.
     /// </summary>
@@ -27,19 +32,13 @@ namespace MidiPlayer.Droid {
     /// h.adachi (STUDIO MeowToon)
     /// </author>
     public sealed class SongDesk {
-#nullable enable
-
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // Fields [nouns, noun phrases]
+        // Fields
 
         readonly Synth _synth;
-
-        readonly PlayList _playlist = new();
-
+        readonly PlayList _songs = new();
         readonly string[] _names = new string[Synth.CHANNEL_COUNT];
-
         readonly bool[] _is_used = new bool[Synth.CHANNEL_COUNT];
-
         StandardMidiFile? _file;
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
@@ -51,10 +50,9 @@ namespace MidiPlayer.Droid {
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // Properties [noun, noun phrase, adjective]
+        // public Properties [noun, adjective]
 
         public bool IsWanted { get; private set; }
-
         public string SongPath { get; private set; } = string.Empty;
 
         /// <summary>
@@ -65,7 +63,7 @@ namespace MidiPlayer.Droid {
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // public Methods [verb, verb phrases]
+        // public Methods [verb]
 
         /// <summary>
         /// the song has a track on the channel, with a name or not.
@@ -78,7 +76,7 @@ namespace MidiPlayer.Droid {
         /// plays the song, and the others of its folder after it.
         /// </summary>
         public bool Play(string path) {
-            _playlist.Load(file_path: path);
+            _songs.Load(file_path: path);
             IsWanted = true;
             return Next();
         }
@@ -88,8 +86,8 @@ namespace MidiPlayer.Droid {
         /// </summary>
         public bool Next() {
             if (!IsWanted) { return false; }
-            for (var i = _playlist.List.Length; i > 0; i--) {
-                var path = _playlist.Next;
+            for (var i = _songs.List.Length; i > 0; i--) {
+                var path = _songs.Next;
                 try {
                     var file = new StandardMidiFile(file_path: path);
                     if (path != SongPath) { _synth.Restore(); } // before its first note: another song begins as it says
@@ -102,7 +100,7 @@ namespace MidiPlayer.Droid {
                     foreach (var (name, channel) in file.TrackList) { _names[channel] = _names[channel].Length == 0 ? name : $"{_names[channel]}, {name}"; }
                     return true;
                 } catch (Exception ex) when (ex is IOException or FormatException or UnauthorizedAccessException) {
-                    Log.Error($"{path}: {ex.Message}");
+                    Log.Error(target: $"{path}: {ex.Message}");
                 }
             }
             Stop();

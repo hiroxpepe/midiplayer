@@ -10,6 +10,7 @@ using MidiPlayer;
 using MidiPlayer.Droid;
 using static MidiPlayerTest.TestFiles;
 
+using MidiPlayer.FluidSynth;
 namespace MidiPlayerTest.Droid {
     [TestFixture]
     public class PlayScreenTests {
@@ -43,7 +44,7 @@ namespace MidiPlayerTest.Droid {
             _phone = new Phone { Songs = new[] { "a", "b", "c" }.Select(x => Path.Combine(_dir, x + ".mid")).ToArray(), SoundFonts = new[] { font } };
             _phone.Song = _phone.Songs[0];
             _screen = new PlayScreen(_synth, _desk, _phone);
-            _screen.Resize(HEIGHT);
+            _screen.SetHeight(HEIGHT);
             _now = 1000;
             run(0.1);
         }
@@ -230,8 +231,8 @@ namespace MidiPlayerTest.Droid {
             public virtual void Arrow(float x, float y, float size, bool is_left, uint color) { }
             public virtual void Text(string text, float x, float y, Face face, float size, uint color) { }
             public float WidthOf(string text, Face face, float size) => text.Length * size / 2;
-            public virtual void Clip(float x, float y, float width, float height) { }
-            public virtual void Unclip() { }
+            public virtual void SetEdge(float x, float y, float width, float height) { }
+            public virtual void ClearEdge() { }
         }
 
         class Paper : NoPaper {

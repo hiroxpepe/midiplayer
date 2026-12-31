@@ -8,6 +8,7 @@ using NUnit.Framework;
 using MidiPlayer;
 using static MidiPlayerTest.TestFiles;
 
+using MidiPlayer.FluidSynth;
 namespace MidiPlayerTest {
     [TestFixture]
     public class SynthTests {
@@ -261,7 +262,7 @@ namespace MidiPlayerTest {
         }
 
         // what the synth itself has on the channel, and not what is said of it.
-        string presetOf(int channel) => _synth.PresetOf(channel);
+        string presetOf(int channel) => _synth.HeldVoiceOf(channel);
 
         // with no room and no chorus, which ring on after a mute.
         float dryPeakOf(double seconds) => (float) Math.Round(peakOf(seconds), 2);

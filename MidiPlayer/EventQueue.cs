@@ -1,4 +1,4 @@
-﻿/*
+/*
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 2 of the License, or
@@ -13,10 +13,15 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.Linq;
 
 namespace MidiPlayer {
+    ///////////////////////////////////////////////////////////////////////////////////////////////////
+    // public Classes
+
     /// <summary>
     /// event queue class to send synth
     /// </summary>
@@ -24,8 +29,6 @@ namespace MidiPlayer {
     /// h.adachi (STUDIO MeowToon)
     /// </author>
     public class EventQueue {
-#nullable enable
-
         ///////////////////////////////////////////////////////////////////////////////////////////////
         // Const [nouns]
 
@@ -33,7 +36,7 @@ namespace MidiPlayer {
         const int MIDI_TRACK_COUNT = 16;
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // static Fields [nouns, noun phrases]
+        // private static Fields
 
         static Map<int, Queue<Data>> _queue_map;
 
@@ -48,13 +51,13 @@ namespace MidiPlayer {
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // public static Methods [verb, verb phrases]
+        // public static Methods [verb]
 
-        public static void Enqueue(int track_index, Data value) {
+        public static void Add(int track_index, Data value) {
             _queue_map[track_index].Enqueue(item: value);
         }
 
-        public static Data Dequeue(int track_index) {
+        public static Data Take(int track_index) {
             return _queue_map[track_index].Count == 0 ? null : _queue_map[track_index].Dequeue();
         }
     }
@@ -63,43 +66,34 @@ namespace MidiPlayer {
     /// data class to send synth
     /// </summary>
     public class Data {
-
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // Properties [noun, noun phrase, adjective] 
+        // Fields
 
         int _channel;
-
         int _program;
-
         int _pan;
-
         int _volume;
-
         bool _mute;
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // Properties [noun, noun phrase, adjective] 
+        // public Properties [noun, adjective]
 
         public int Channel {
             get => _channel;
             set => _channel = value;
         }
-
         public int Program {
             get => _program;
             set => _program = value;
         }
-
         public int Pan {
             get => _pan;
             set => _pan = value;
         }
-
         public int Volume {
             get => _volume;
             set => _volume = value;
         }
-
         public bool Mute {
             get => _mute;
             set => _mute = value;

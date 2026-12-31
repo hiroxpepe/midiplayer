@@ -1,4 +1,4 @@
-﻿/*
+/*
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 2 of the License, or
@@ -13,11 +13,16 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#nullable enable
+
 using System;
 using System.IO;
 using System.Text;
 
 namespace MidiPlayer {
+    ///////////////////////////////////////////////////////////////////////////////////////////////////
+    // public Classes
+
     /// <summary>
     /// common extension method
     /// </summary>
@@ -25,7 +30,8 @@ namespace MidiPlayer {
     /// h.adachi (STUDIO MeowToon)
     /// </author>
     public static class Extensions {
-#nullable enable
+        ///////////////////////////////////////////////////////////////////////////////////////////////
+        // public static Methods [verb]
 
         /// <summary>
         /// to memory stream
@@ -51,7 +57,7 @@ namespace MidiPlayer {
         /// <summary>
         /// bytes to megabytes.
         /// </summary>
-        public static long ToMegabytes(this long source) {
+        public static long ToMB(this long source) {
             return source / (1024 * 1024);
         }
 

@@ -1,4 +1,4 @@
-﻿/*
+/*
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 2 of the License, or
@@ -13,6 +13,8 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#nullable enable
+
 using System;
 using System.IO;
 using System.Reflection;
@@ -24,29 +26,61 @@ using fluid_audio_driver_t = System.IntPtr;
 using fluid_player_t = System.IntPtr;
 using fluid_midi_event_t = System.IntPtr;
 
-namespace NativeFuncs {
+namespace MidiPlayer.FluidSynth {
+    ///////////////////////////////////////////////////////////////////////////////////////////////////
+    // internal Classes
+
     /// <summary>
     /// class for Fluidsynth API definitions.
     /// </summary>
     /// <author>
     /// h.adachi (STUDIO MeowToon)
     /// </author>
-    internal static class Fluidsynth {
-#nullable enable
+    internal static class FluidLibrary {
+        ///////////////////////////////////////////////////////////////////////////////////////////////
+        // Const [nouns]
 
         const string LIBLARY = "fluidsynth"; // the file of each platform is found by resolve
+        const UnmanagedType LPSTR = UnmanagedType.LPStr;
 
-        const UnmanagedType LP_Str = UnmanagedType.LPStr;
+        ///////////////////////////////////////////////////////////////////////////////////////////////
+        // Const [nouns]
 
         internal const int FLUID_OK = 0;
-
         internal const int FLUID_FAILED = -1;
-
         internal const int FLUID_PLAYER_PLAYING = 1; // a number over this one: done
 
-        static Fluidsynth() {
-            NativeLibrary.SetDllImportResolver(assembly: typeof(Fluidsynth).Assembly, resolver: resolve);
+        ///////////////////////////////////////////////////////////////////////////////////////////////
+        // static Constructor
+
+        static FluidLibrary() {
+            NativeLibrary.SetDllImportResolver(assembly: typeof(FluidLibrary).Assembly, resolver: resolve);
         }
+
+        ///////////////////////////////////////////////////////////////////////////////////////////////
+        // internal Delegate
+
+        internal delegate int handle_midi_event_func_t(void_ptr data, fluid_midi_event_t evt);
+
+        // the numbers of a place in a file are 32 bits on Windows and 64 elsewhere, by the version. a file is under 2 GB, so
+        // the low half is taken, and the answer is given in 64.
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        internal delegate void_ptr sfloader_open_t(void_ptr name);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        internal delegate int sfloader_read_t(void_ptr buffer, int count, void_ptr handle);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        internal delegate int sfloader_seek_t(void_ptr handle, int offset, int origin);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        internal delegate long sfloader_tell_t(void_ptr handle);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        internal delegate int sfloader_close_t(void_ptr handle);
+
+        ///////////////////////////////////////////////////////////////////////////////////////////////
+        // internal static Methods [verb]
 
         [DllImport(LIBLARY)]
         internal static extern fluid_settings_t new_fluid_settings();
@@ -67,10 +101,10 @@ namespace NativeFuncs {
         internal static extern void delete_fluid_audio_driver(fluid_audio_driver_t driver);
 
         [DllImport(LIBLARY)]
-        internal static extern int fluid_synth_sfload(fluid_synth_t synth, [MarshalAs(LP_Str)] string filename, bool reset_presets);
+        internal static extern int fluid_synth_sfload(fluid_synth_t synth, [MarshalAs(LPSTR)] string path, bool reset_presets);
 
         [DllImport(LIBLARY)]
-        internal static extern int fluid_is_soundfont([MarshalAs(LP_Str)] string filename); // 1 or 0
+        internal static extern int fluid_is_soundfont([MarshalAs(LPSTR)] string path); // 1 or 0
 
         [DllImport(LIBLARY)]
         internal static extern int fluid_synth_noteon(fluid_synth_t synth, int chan, int key, int vel);
@@ -88,10 +122,10 @@ namespace NativeFuncs {
         internal static extern int delete_fluid_player(fluid_player_t player);
 
         [DllImport(LIBLARY)]
-        internal static extern int fluid_player_add(fluid_player_t player, [MarshalAs(LP_Str)] string midifile);
+        internal static extern int fluid_player_add(fluid_player_t player, [MarshalAs(LPSTR)] string midifile);
 
         [DllImport(LIBLARY)]
-        internal static extern int fluid_is_midifile([MarshalAs(LP_Str)] string filename); // 1 or 0
+        internal static extern int fluid_is_midifile([MarshalAs(LPSTR)] string path); // 1 or 0
 
         [DllImport(LIBLARY)]
         internal static extern int fluid_player_play(fluid_player_t player);
@@ -101,8 +135,6 @@ namespace NativeFuncs {
 
         [DllImport(LIBLARY)]
         internal static extern int fluid_player_stop(fluid_player_t player);
-
-        internal delegate int handle_midi_event_func_t(void_ptr data, fluid_midi_event_t evt);
 
         [DllImport(LIBLARY)]
         internal static extern int fluid_player_set_playback_callback(fluid_player_t player, handle_midi_event_func_t handler, void_ptr handler_data);
@@ -137,23 +169,6 @@ namespace NativeFuncs {
         [DllImport(LIBLARY)]
         internal static extern int fluid_midi_event_get_program(fluid_midi_event_t evt);
 
-        // the numbers of a place in a file are 32 bits on Windows and 64 elsewhere, by the version. a file is under 2 GB, so
-        // the low half is taken, and the answer is given in 64.
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        internal delegate void_ptr sfloader_open_t(void_ptr filename);
-
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        internal delegate int sfloader_read_t(void_ptr buffer, int count, void_ptr handle);
-
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        internal delegate int sfloader_seek_t(void_ptr handle, int offset, int origin);
-
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        internal delegate long sfloader_tell_t(void_ptr handle);
-
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        internal delegate int sfloader_close_t(void_ptr handle);
-
         [DllImport(LIBLARY)]
         internal static extern void_ptr new_fluid_defsfloader(fluid_settings_t settings);
 
@@ -164,7 +179,7 @@ namespace NativeFuncs {
         internal static extern void fluid_synth_add_sfloader(fluid_synth_t synth, void_ptr loader);
 
         [DllImport(LIBLARY)]
-        internal static extern int fluid_settings_setstr(fluid_settings_t settings, [MarshalAs(LP_Str)] string name, [MarshalAs(LP_Str)] string str);
+        internal static extern int fluid_settings_setstr(fluid_settings_t settings, [MarshalAs(LPSTR)] string name, [MarshalAs(LPSTR)] string str);
 
         [DllImport(LIBLARY)]
         internal static extern void fluid_synth_set_chorus_on(fluid_synth_t synth, int on);
@@ -173,7 +188,7 @@ namespace NativeFuncs {
         internal static extern int fluid_synth_sfunload(fluid_synth_t synth, int id, bool reset_presets);
 
         [DllImport(LIBLARY)]
-        internal static extern int fluid_settings_setint(fluid_settings_t settings, [MarshalAs(LP_Str)] string name, int val);
+        internal static extern int fluid_settings_setint(fluid_settings_t settings, [MarshalAs(LPSTR)] string name, int val);
 
         [DllImport(LIBLARY)]
         internal static extern int fluid_synth_all_sounds_off(fluid_synth_t synth, int chan);
@@ -231,6 +246,9 @@ namespace NativeFuncs {
 
         [DllImport(LIBLARY)]
         internal static extern int fluid_player_get_total_ticks(fluid_player_t player);
+
+        ///////////////////////////////////////////////////////////////////////////////////////////////
+        // private static Methods [verb]
 
         static IntPtr resolve(string name, Assembly assembly, DllImportSearchPath? path) {
             if (name != LIBLARY) { return IntPtr.Zero; }

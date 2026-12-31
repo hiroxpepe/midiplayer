@@ -13,11 +13,16 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.IO;
 
 namespace MidiPlayer {
+    ///////////////////////////////////////////////////////////////////////////////////////////////////
+    // public Classes
+
     /// <summary>
     /// playlist for synth
     /// </summary>
@@ -25,22 +30,18 @@ namespace MidiPlayer {
     /// h.adachi (STUDIO MeowToon)
     /// </author>
     public class PlayList {
-#nullable enable
-
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // Fields [nouns, noun phrases]
+        // Fields
 
         List<string> _target_list = new();
-
         int _index;
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // Properties [noun, noun phrase, adjective] 
+        // public Properties [noun, adjective]
 
         public bool Ready {
             get => _target_list.Count != 0;
         }
-
         public string[] List {
             get => _target_list.ToArray();
         }
@@ -58,7 +59,7 @@ namespace MidiPlayer {
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // public Methods [verb, verb phrases]
+        // public Methods [verb]
 
         public void Add(string target) {
             _target_list.Add(target);

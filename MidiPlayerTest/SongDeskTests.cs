@@ -7,6 +7,7 @@ using MidiPlayer;
 using MidiPlayer.Droid;
 using static MidiPlayerTest.TestFiles;
 
+using MidiPlayer.FluidSynth;
 namespace MidiPlayerTest.Droid {
     [TestFixture]
     public class SongDeskTests {

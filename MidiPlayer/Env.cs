@@ -1,4 +1,4 @@
-﻿/*
+/*
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 2 of the License, or
@@ -13,9 +13,14 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#nullable enable
+
 using System.IO;
 
 namespace MidiPlayer {
+    ///////////////////////////////////////////////////////////////////////////////////////////////////
+    // public Classes
+
     /// <summary>
     /// environment value for the application.
     /// </summary>
@@ -23,22 +28,18 @@ namespace MidiPlayer {
     /// h.adachi (STUDIO MeowToon)
     /// </author>
     public class Env {
-#nullable enable
-
         ///////////////////////////////////////////////////////////////////////////////////////////////
-        // static Properties [noun, noun phrase, adjective] 
+        // public static Properties [noun, adjective]
 
         public static string SoundFontDir {
-            get => Conf.Value.Synth.SoundFontDir;
-            set => Conf.Value.Synth.SoundFontDir = value;
+            get => Config.Value.Synth.SoundFontDir;
+            set => Config.Value.Synth.SoundFontDir = value;
         }
-
         public static string MidiFileDir {
-            get => Conf.Value.Synth.MidiFileDir;
-            set => Conf.Value.Synth.MidiFileDir = value;
+            get => Config.Value.Synth.MidiFileDir;
+            set => Config.Value.Synth.MidiFileDir = value;
         }
-
-        public static string SoundFontDirForIntent {
+        public static string SoundFontDirForPhone {
             get {
                 if (!ExistsSoundFont) {
                     return "Music";
@@ -46,8 +47,7 @@ namespace MidiPlayer {
                 return SoundFontDir.Replace("/storage/emulated/0/", string.Empty).Replace("/", "%2F");
             }
         }
-
-        public static string MidiFileDirForIntent {
+        public static string MidiFileDirForPhone {
             get {
                 if (!ExistsMidiFile) {
                     return "Music";
@@ -55,17 +55,14 @@ namespace MidiPlayer {
                 return MidiFileDir.Replace("/storage/emulated/0/", string.Empty).Replace("/", "%2F");
             }
         }
-
         public static string SoundFontName {
-            get => Conf.Value.Synth.SoundFontName;
-            set => Conf.Value.Synth.SoundFontName = value;
+            get => Config.Value.Synth.SoundFontName;
+            set => Config.Value.Synth.SoundFontName = value;
         }
-
         public static string MidiFileName {
-            get => Conf.Value.Synth.MidiFileName;
-            set => Conf.Value.Synth.MidiFileName = value;
+            get => Config.Value.Synth.MidiFileName;
+            set => Config.Value.Synth.MidiFileName = value;
         }
-
         public static string SoundFontPath {
             get => $"{SoundFontDir}/{SoundFontName}";
             set {
@@ -73,7 +70,6 @@ namespace MidiPlayer {
                 SoundFontName = value.ToFileName();
             }
         }
-
         public static string MidiFilePath {
             get => $"{MidiFileDir}/{MidiFileName}";
             set {
@@ -81,11 +77,9 @@ namespace MidiPlayer {
                 MidiFileName = value.ToFileName();
             }
         }
-
         public static bool ExistsSoundFont {
             get => File.Exists(SoundFontPath);
         }
-
         public static bool ExistsMidiFile {
             get => File.Exists(MidiFilePath);
         }
