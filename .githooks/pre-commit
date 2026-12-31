@@ -1,0 +1,79 @@
+#!/bin/sh
+# Runs before every commit. Blocks the commit if any staged .md file
+# fails markdownlint, or if a staged TASKLIST.md fails its own
+# structure check and Basic English word check. Shared across every
+# personal repo in this family — keep this file identical everywhere;
+# fix it once, in one place, and copy the fix out to the rest, the
+# same way .markdownlint.json itself is kept identical across repos.
+#
+# VOCAB_DIR and TECH_TERMS_PATH differ per repo (each repo's own
+# vocabulary/ folder sits at a different depth), so they are read from
+# a small, repo-specific config file instead of being hard-coded here.
+. ./.githooks/paths.sh 2>/dev/null || true
+
+staged=$(git diff --cached --name-only --diff-filter=ACM)
+
+# The tests of the tools below, when a tool or a hook is in the commit:
+# a broken tool would let a bad file through with no word.
+if echo "$staged" | grep -qE '^(tools/[^/]*\.js|\.githooks/.*)$' && ls tools/*_test.js >/dev/null 2>&1; then
+  node --test tools/*_test.js
+  if [ $? -ne 0 ]; then
+    echo "pre-commit: a test of the tools failed — commit blocked."
+    exit 1
+  fi
+fi
+
+# A score is one of five files, by name; any other .json file has its own form.
+files=$(echo "$staged" | grep -E '\.md$|(^|/)(song|pattern|phrase|player|mixer)\.json$')
+if [ -z "$files" ]; then
+  exit 0
+fi
+
+for file in $files; do
+  case "$file" in
+    *.json)
+      node tools/validate_score_format.js "$file"
+      if [ $? -ne 0 ]; then
+        echo "pre-commit: JSON format check failed on $file — commit blocked."
+        exit 1
+      fi
+      continue
+      ;;
+  esac
+
+  npx --yes markdownlint-cli -c .markdownlint.json "$file"
+  if [ $? -ne 0 ]; then
+    echo "pre-commit: markdownlint failed on $file — commit blocked."
+    exit 1
+  fi
+
+  base=$(basename "$file")
+  case "$base" in
+    *_JP.md)
+      : # Japanese-language files are outside the writing standard.
+      ;;
+    TASKLIST.md)
+      node tools/validate_tasklist_cli.js "$file" "$VOCAB_DIR" "$TECH_TERMS_PATH"
+      if [ $? -ne 0 ]; then
+        echo "pre-commit: TASKLIST.md check failed on $file — commit blocked."
+        exit 1
+      fi
+      ;;
+    ROADMAP.md)
+      node tools/validate_roadmap_cli.js "$file" "$VOCAB_DIR" "$TECH_TERMS_PATH"
+      if [ $? -ne 0 ]; then
+        echo "pre-commit: ROADMAP.md check failed on $file — commit blocked."
+        exit 1
+      fi
+      ;;
+    *)
+      node tools/basic_english_cli.js "$file" "$VOCAB_DIR" "$TECH_TERMS_PATH"
+      if [ $? -ne 0 ]; then
+        echo "pre-commit: Basic English check failed on $file — commit blocked."
+        exit 1
+      fi
+      ;;
+  esac
+done
+
+exit 0

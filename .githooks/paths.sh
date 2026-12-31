@@ -1,0 +1,2 @@
+VOCAB_DIR=MidiPlayerTest/Convention/vocabulary
+TECH_TERMS_PATH=docs/standard/tech_terms.md
