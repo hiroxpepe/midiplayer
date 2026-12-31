@@ -1,5 +1,6 @@
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -191,7 +192,8 @@ namespace MidiPlayerTest {
         [Test]
         public void AVoiceOfThePlayerIsHeldAgainstTheSong() {
             var font = Write("three.sf2", SoundFont((0, 0, "Piano"), (0, 5, "Lead"), (0, 7, "Bell"), (8, 5, "Wide Lead"), (128, 0, "Drums")));
-            // the song says a bank and a program at 0.5, a reset at 1, and a program at 1.5 seconds.
+            // the song says a bank and a program at 0.5, a reset at 1, and a program at 1.5 seconds. FluidSynth 2.1 lets such a
+            // reset pass and 2.3 obeys it, so what the song says is asked of a synth that plays it with no voice of the player.
             var song = Write("say.mid", Song(Track(
                 new byte[] { 0, 0xC1, 5 }, new byte[] { 0, 0x91, 69, 100 }, new byte[] { 0x83, 0x60, 0x81, 69, 0 },
                 new byte[] { 0, 0xB1, 0, 8 }, new byte[] { 0, 0xC1, 5 }, new byte[] { 0, 0x91, 69, 100 }, new byte[] { 0x83, 0x60, 0x81, 69, 0 },
@@ -201,12 +203,19 @@ namespace MidiPlayerTest {
             _synth.SetVoice(channel: 1, voice: _synth.Voices.First(x => x.Name == "Bell"));
             Assert.That((_synth.VoiceOf(1), _synth.IsChanged(1)), Is.EqualTo(("Bell", true)));
             _synth.Play(song);
-            foreach (var song_says in new[] { "Lead", "Wide Lead", "Piano", "Lead" }) {
+            using var plain = new Synth(has_driver: false);
+            plain.OpenSoundFont(font);
+            plain.Play(song);
+            var says = new List<string>();
+            for (var i = 0; i < 4; i++) {
                 peakOf(seconds: 0.25);
-                Assert.That((_synth.VoiceOf(1), presetOf(1)), Is.EqualTo(("Bell", "Bell")), song_says);
-                Assert.That(_synth.SongVoiceOf(1), Is.EqualTo(song_says));
+                for (var k = 0; k < 25; k++) { plain.Render(_left, _right); }
+                says.Add(plain.VoiceOf(1));
+                Assert.That((_synth.VoiceOf(1), presetOf(1), _synth.SongVoiceOf(1)), Is.EqualTo(("Bell", "Bell", says[i])));
                 peakOf(seconds: 0.25);
+                for (var k = 0; k < 25; k++) { plain.Render(_left, _right); }
             }
+            Assert.That(says.Take(2), Is.EqualTo(new[] { "Lead", "Wide Lead" }));
             File.Delete(song);
             File.Delete(font);
         }

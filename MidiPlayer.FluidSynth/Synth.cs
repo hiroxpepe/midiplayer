@@ -328,7 +328,9 @@ namespace MidiPlayer.FluidSynth {
             var type = fluid_midi_event_get_type(evt: evt);
             if (type == SYSTEM_EXCLUSIVE) { // it may be a reset of all
                 for (var i = 0; i < CHANNEL_COUNT; i++) { giveBack(channel: i); }
-                return fluid_synth_handle_midi_event(data: data, evt: evt);
+                var answer = fluid_synth_handle_midi_event(data: data, evt: evt);
+                foreach (var each in _channels) { Interlocked.Increment(ref each.Stamp); }
+                return answer;
             }
             var channel = fluid_midi_event_get_channel(evt: evt);
             if ((uint) channel >= CHANNEL_COUNT) { return fluid_synth_handle_midi_event(data: data, evt: evt); }
