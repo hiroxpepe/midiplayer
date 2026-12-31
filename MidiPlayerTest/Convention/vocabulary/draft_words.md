@@ -4,6 +4,7 @@
 > `standard_words.md`. Add a word here only after the master gives GO.
 
 + activate
++ an
 + app
 + args
 + arrow
@@ -11,17 +12,22 @@
 + audio
 + buffer
 + builder
++ byte
++ bytes
 + callback
 + ch
 + chorus
 + client
++ clone
 + config
 + crown
 + default
 + dir
 + directory
 + dispose
++ docs
 + drum
++ eight
 + endpoint
 + endpoints
 + enumerator
@@ -29,7 +35,9 @@
 + env
 + evt
 + fader
++ five
 + folder
++ folders
 + font
 + fonts
 + heard
@@ -37,6 +45,7 @@
 + idle
 + info
 + initialize
++ its
 + latency
 + loader
 + microseconds
@@ -59,6 +68,7 @@
 + queue
 + receiver
 + render
++ repository
 + reset
 + runner
 + scalar
@@ -67,8 +77,12 @@
 + synth
 + tab
 + tempo
++ their
++ them
++ these
 + tick
 + ticks
++ two
 + unregister
 + variant
 + watcher
