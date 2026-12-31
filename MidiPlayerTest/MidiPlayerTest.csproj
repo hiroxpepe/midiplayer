@@ -12,6 +12,10 @@
 
   <ItemGroup>
     <Compile Include="..\MidiPlayer.Droid\SongDesk.cs" Link="SongDesk.cs" />
+    <Compile Include="..\MidiPlayer.Droid\IPaper.cs" Link="IPaper.cs" />
+    <Compile Include="..\MidiPlayer.Droid\LongText.cs" Link="LongText.cs" />
+    <Compile Include="..\MidiPlayer.Droid\VoiceFamily.cs" Link="VoiceFamily.cs" />
+    <Compile Include="..\MidiPlayer.Droid\PlayScreen.cs" Link="PlayScreen.cs" />
   </ItemGroup>
 
   <ItemGroup>

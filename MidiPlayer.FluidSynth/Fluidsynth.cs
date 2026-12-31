@@ -173,6 +173,33 @@ namespace NativeFuncs {
         internal static extern int fluid_synth_sfunload(fluid_synth_t synth, int id, bool reset_presets);
 
         [DllImport(LIBLARY)]
+        internal static extern int fluid_settings_setint(fluid_settings_t settings, [MarshalAs(LP_Str)] string name, int val);
+
+        [DllImport(LIBLARY)]
+        internal static extern int fluid_synth_all_sounds_off(fluid_synth_t synth, int chan);
+
+        [DllImport(LIBLARY)]
+        internal static extern int fluid_synth_set_gen(fluid_synth_t synth, int chan, int param, float value);
+
+        [DllImport(LIBLARY)]
+        internal static extern int fluid_synth_program_select(fluid_synth_t synth, int chan, int sfont_id, int bank_num, int preset_num);
+
+        [DllImport(LIBLARY)]
+        internal static extern int fluid_synth_bank_select(fluid_synth_t synth, int chan, int bank);
+
+        [DllImport(LIBLARY)]
+        internal static extern int fluid_synth_get_program(fluid_synth_t synth, int chan, out int sfont_id, out int bank_num, out int preset_num);
+
+        [DllImport(LIBLARY)]
+        internal static extern void_ptr fluid_synth_get_sfont_by_id(fluid_synth_t synth, int id);
+
+        [DllImport(LIBLARY)]
+        internal static extern void fluid_sfont_iteration_start(void_ptr sfont);
+
+        [DllImport(LIBLARY)]
+        internal static extern void_ptr fluid_sfont_iteration_next(void_ptr sfont);
+
+        [DllImport(LIBLARY)]
         internal static extern int fluid_synth_system_reset(fluid_synth_t synth);
 
         [DllImport(LIBLARY)]

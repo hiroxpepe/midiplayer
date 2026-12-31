@@ -38,6 +38,10 @@ namespace MidiPlayer.Droid {
 
         readonly string[] _names = new string[Synth.CHANNEL_COUNT];
 
+        readonly bool[] _is_used = new bool[Synth.CHANNEL_COUNT];
+
+        StandardMidiFile? _file;
+
         ///////////////////////////////////////////////////////////////////////////////////////////////
         // Constructor
 
@@ -64,6 +68,13 @@ namespace MidiPlayer.Droid {
         // public Methods [verb, verb phrases]
 
         /// <summary>
+        /// the song has a track on the channel, with a name or not.
+        /// </summary>
+        public bool IsUsed(int channel) {
+            return _is_used[channel];
+        }
+
+        /// <summary>
         /// plays the song, and the others of its folder after it.
         /// </summary>
         public bool Play(string path) {
@@ -80,11 +91,15 @@ namespace MidiPlayer.Droid {
             for (var i = _playlist.List.Length; i > 0; i--) {
                 var path = _playlist.Next;
                 try {
-                    var tracks = new StandardMidiFile(file_path: path).TrackList;
+                    var file = new StandardMidiFile(file_path: path);
+                    if (path != SongPath) { _synth.Restore(); } // before its first note: another song begins as it says
                     if (!_synth.Play(path: path)) { continue; }
                     SongPath = path;
+                    _file = file;
                     Array.Fill(_names, string.Empty);
-                    foreach (var (name, channel) in tracks) { _names[channel] = _names[channel].Length == 0 ? name : $"{_names[channel]}, {name}"; }
+                    Array.Clear(_is_used);
+                    foreach (var (_, channel) in file.TrackList) { _is_used[channel] = true; }
+                    foreach (var (name, channel) in file.TrackList) { _names[channel] = _names[channel].Length == 0 ? name : $"{_names[channel]}, {name}"; }
                     return true;
                 } catch (Exception ex) when (ex is IOException or FormatException or UnauthorizedAccessException) {
                     Log.Error($"{path}: {ex.Message}");
@@ -92,6 +107,13 @@ namespace MidiPlayer.Droid {
             }
             Stop();
             return false;
+        }
+
+        /// <summary>
+        /// the time of the song from its beginning to the tick.
+        /// </summary>
+        public double SecondsAt(int tick) {
+            return _file?.SecondsAt(tick: tick) ?? 0;
         }
 
         public void Stop() {

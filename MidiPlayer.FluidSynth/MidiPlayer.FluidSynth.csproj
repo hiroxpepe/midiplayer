@@ -6,6 +6,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="MidiPlayerTest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\MidiPlayer\MidiPlayer.csproj" />
   </ItemGroup>
 

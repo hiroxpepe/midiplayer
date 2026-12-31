@@ -130,6 +130,145 @@ namespace MidiPlayerTest {
         }
 
         [Test]
+        public void AMutedChannelIsSilentAtOnceAndComesBackWithItsNextNote() {
+            var song = Write("two.mid", Song(Track(
+                new byte[] { 0, 0x91, 69, 100 }, new byte[] { 0x87, 0x40, 0x81, 69, 0 },            // 0 to 1 second
+                new byte[] { 0, 0x91, 69, 100 }, new byte[] { 0x87, 0x40, 0x81, 69, 0 },            // 1 to 2
+                new byte[] { 0, 0x91, 69, 100 }, new byte[] { 0x87, 0x40, 0x81, 69, 0 })));         // 2 to 3
+            _synth.OpenSoundFont(_font);
+            _synth.Play(song);
+            Assert.That(peakOf(seconds: 0.5), Is.GreaterThan(0.01f));
+            _synth.SetMute(channel: 1, is_muted: true);
+            peakOf(seconds: 0.02);
+            Assert.That((dryPeakOf(seconds: 0.2), _synth.IsMuted(1), _synth.IsSounding(1)), Is.EqualTo((0f, true, false)));
+            peakOf(seconds: 0.6);
+            Assert.That((_synth.VoiceCount, _synth.TakeHit(1) > 0), Is.EqualTo((0, true)), "the first note alone was made");   // at 1.32
+            _synth.SetMute(channel: 1, is_muted: false);
+            Assert.That(peakOf(seconds: 0.3), Is.LessThan(0.002f), "not in the middle of a note");
+            Assert.That(peakOf(seconds: 0.6), Is.GreaterThan(0.01f));
+            File.Delete(song);
+        }
+
+        [Test]
+        public void AMuteMakesNoClick() {
+            _synth.OpenSoundFont(_font);
+            _synth.Play(_song);
+            peakOf(seconds: 0.3);
+            var step = stepOf(seconds: 0.05);
+            _synth.SetMute(channel: 1, is_muted: true);
+            Assert.That(stepOf(seconds: 0.05), Is.LessThan(step * 1.5f));
+            _synth.SetMute(channel: 1, is_muted: false);
+            Assert.That(stepOf(seconds: 0.05), Is.LessThan(step * 1.5f));
+        }
+
+        [Test]
+        public void AMuteStaysOverAStop() {
+            _synth.OpenSoundFont(_font);
+            _synth.SetMute(channel: 1, is_muted: true);
+            _synth.Play(_song);
+            peakOf(seconds: 0.3);
+            Assert.That((_synth.IsMuted(1), _synth.IsSounding(1)), Is.EqualTo((true, false)));
+            _synth.Restore();
+            Assert.That(_synth.IsMuted(1), Is.False);
+        }
+
+        [Test]
+        public void TheVoicesOfTheSoundFontAreGivenInOrder() {
+            Assert.That(_synth.Voices, Is.Empty);
+            _synth.OpenSoundFont(_font);
+            Assert.That(_synth.Voices.Select(x => (x.Bank, x.Program, x.Name)), Is.EqualTo(new[] { (0, 0, "Piano"), (0, 5, "Lead"), (128, 0, "Drums") }));
+        }
+
+        [Test]
+        public void AVoiceOfThePlayerIsHeldAgainstTheSong() {
+            var font = Write("three.sf2", SoundFont((0, 0, "Piano"), (0, 5, "Lead"), (0, 7, "Bell"), (8, 5, "Wide Lead"), (128, 0, "Drums")));
+            // the song says a bank and a program at 0.5, a reset at 1, and a program at 1.5 seconds.
+            var song = Write("say.mid", Song(Track(
+                new byte[] { 0, 0xC1, 5 }, new byte[] { 0, 0x91, 69, 100 }, new byte[] { 0x83, 0x60, 0x81, 69, 0 },
+                new byte[] { 0, 0xB1, 0, 8 }, new byte[] { 0, 0xC1, 5 }, new byte[] { 0, 0x91, 69, 100 }, new byte[] { 0x83, 0x60, 0x81, 69, 0 },
+                new byte[] { 0, 0xF0, 5, 0x7E, 0x7F, 9, 1, 0xF7 }, new byte[] { 0, 0x91, 69, 100 }, new byte[] { 0x83, 0x60, 0x81, 69, 0 },
+                new byte[] { 0, 0xC1, 5 }, new byte[] { 0, 0x91, 69, 100 }, new byte[] { 0x83, 0x60, 0x81, 69, 0 })));
+            _synth.OpenSoundFont(font);
+            _synth.SetVoice(channel: 1, voice: _synth.Voices.First(x => x.Name == "Bell"));
+            Assert.That((_synth.VoiceOf(1), _synth.IsChanged(1)), Is.EqualTo(("Bell", true)));
+            _synth.Play(song);
+            foreach (var song_says in new[] { "Lead", "Wide Lead", "Piano", "Lead" }) {
+                peakOf(seconds: 0.25);
+                Assert.That((_synth.VoiceOf(1), presetOf(1)), Is.EqualTo(("Bell", "Bell")), song_says);
+                Assert.That(_synth.SongVoiceOf(1), Is.EqualTo(song_says));
+                peakOf(seconds: 0.25);
+            }
+            File.Delete(song);
+            File.Delete(font);
+        }
+
+        [Test]
+        public void AVoiceIsGivenBackToTheSong() {
+            _synth.OpenSoundFont(_font);
+            _synth.Play(_song);
+            peakOf(seconds: 0.05);
+            _synth.SetVoice(channel: 1, voice: _synth.Voices[0]);
+            _synth.SetVoice(channel: 9, voice: _synth.Voices[2]);
+            peakOf(seconds: 0.2);
+            Assert.That(presetOf(1), Is.EqualTo("Piano"));
+            _synth.Restore();
+            Assert.That((_synth.VoiceOf(1), _synth.IsChanged(1), _synth.VoiceOf(9)), Is.EqualTo(("Lead", false, "Drums")));
+            _synth.Play(_song);
+            peakOf(seconds: 0.2);
+            Assert.That((presetOf(1), presetOf(9)), Is.EqualTo(("Lead", "Drums")));
+        }
+
+        [Test]
+        public void AVoiceThatTheNewSoundFontDoesNotHaveIsLetGo() {
+            var font = Write("small.sf2", SoundFont((0, 0, "Small Piano"), (128, 0, "Small Drums")));
+            _synth.OpenSoundFont(_font);
+            _synth.SetVoice(channel: 1, voice: _synth.Voices[1]);
+            _synth.SetVoice(channel: 2, voice: _synth.Voices[0]);
+            _synth.OpenSoundFont(font);
+            Assert.That((_synth.IsChanged(1), _synth.IsChanged(2), _synth.VoiceOf(2)), Is.EqualTo((false, true, "Small Piano")));
+            File.Delete(font);
+        }
+
+        [Test]
+        public void NothingIsMadeOnTheHeapWhileThePlayerPlaysWithMutesAndVoices() {
+            _synth.OpenSoundFont(_font);
+            _synth.Play(_song);
+            turn(0);
+            turn(1);
+            Assert.That(bytesOfTurns(), Is.EqualTo(0));
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        long bytesOfTurns() {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 60; i++) { turn(i); }
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        void turn(int i) {
+            _synth.SetMute(channel: 9, is_muted: i % 2 == 0);
+            _synth.SetVoice(channel: 1, voice: _synth.Voices[i % 2]);
+            _synth.Render(_left, _right);
+            look();
+        }
+
+        // what the synth itself has on the channel, and not what is said of it.
+        string presetOf(int channel) => _synth.PresetOf(channel);
+
+        // with no room and no chorus, which ring on after a mute.
+        float dryPeakOf(double seconds) => (float) Math.Round(peakOf(seconds), 2);
+
+        // the largest way from one sample to the next one.
+        float stepOf(double seconds) {
+            var (step, last) = (0f, _left[^1]);
+            for (var i = 0; i < Math.Round(seconds * 100); i++) {
+                _synth.Render(_left, _right);
+                foreach (var x in _left) { (step, last) = (Math.Max(step, Math.Abs(x - last)), x); }
+            }
+            return step;
+        }
+
+        [Test]
         public void NothingIsMadeOnTheHeapWhileASongPlays() {
             _synth.OpenSoundFont(_font);
             _synth.Play(_song);
@@ -154,6 +293,7 @@ namespace MidiPlayerTest {
             for (var i = 0; i < Synth.CHANNEL_COUNT; i++) {
                 _synth.IsSounding(i);
                 _synth.VoiceOf(i);
+                _synth.TakeHit(i);
             }
         }
 

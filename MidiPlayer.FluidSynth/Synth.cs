@@ -14,6 +14,7 @@
  */
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -42,9 +43,15 @@ namespace MidiPlayer {
         const int NOTE_ON = 144;
         const int PROGRAM_CHANGE = 192;
         const int CONTROL_CHANGE = 176;
+        const int SYSTEM_EXCLUSIVE = 240;
 
         const int BANK_SELECT_MSB = 0;
         const int BANK_SELECT_LSB = 32;
+
+        const int GEN_ATTENUATION = 48;
+        const float SILENT = 1440f; // the most that the library takes away, in 0.1 dB
+
+        const int AS_THE_SONG_SAYS = -1; // no voice of the player
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
         // Fields [nouns, noun phrases]
@@ -70,6 +77,8 @@ namespace MidiPlayer {
 
         int _sound_font_id = FLUID_FAILED;
 
+        IReadOnlyList<Voice> _voices = Array.Empty<Voice>();
+
         ///////////////////////////////////////////////////////////////////////////////////////////////
         // Constructor
 
@@ -82,6 +91,7 @@ namespace MidiPlayer {
             _callback = handleEvent;
             _setting = new_fluid_settings();
             if (OperatingSystem.IsAndroid()) { fluid_settings_setstr(_setting, "audio.driver", "opensles"); } // the one that was heard on a phone in April 2026
+            fluid_settings_setint(_setting, "player.reset-synth", 0); // Stop does it: here it would come on the thread of the sound, and say nothing
             _synth = new_fluid_synth(_setting);
             if (_synth.IsZero()) { throw new InvalidOperationException("FluidSynth gives no synth."); }
             _reader = new SoundFontReader(setting: _setting, synth: _synth);
@@ -96,6 +106,13 @@ namespace MidiPlayer {
         // Properties [noun, noun phrase, adjective] 
 
         public string SoundFontPath { get; private set; } = string.Empty;
+
+        /// <summary>
+        /// the voices of the sound font, by bank and program.
+        /// </summary>
+        public IReadOnlyList<Voice> Voices {
+            get => Volatile.Read(ref _voices);
+        }
 
         public bool IsPlaying {
             get { lock (_player_lock) { return !_player.IsZero() && fluid_player_get_status(_player) == FLUID_PLAYER_PLAYING; } }
@@ -137,6 +154,10 @@ namespace MidiPlayer {
                 if (_sound_font_id != FLUID_FAILED) { fluid_synth_sfunload(_synth, _sound_font_id, true); }
                 _sound_font_id = id;
                 SoundFontPath = path;
+                Volatile.Write(ref _voices, readVoices());
+                foreach (var channel in _channels) {
+                    if (channel.Wanted != AS_THE_SONG_SAYS && find(id: channel.Wanted) is null) { Volatile.Write(ref channel.Wanted, AS_THE_SONG_SAYS); }
+                }
                 foreach (var channel in _channels) { Interlocked.Increment(ref channel.Stamp); }
                 Log.Info($"loaded the sound font: {path}");
                 return true;
@@ -182,13 +203,65 @@ namespace MidiPlayer {
                 fluid_synth_system_reset(_synth);
                 foreach (var channel in _channels) {
                     Volatile.Write(ref channel.Held, 0);
+                    channel.Taken = AS_THE_SONG_SAYS; // the reset gave each channel its first voice
                     Interlocked.Increment(ref channel.Stamp);
                 }
             }
         }
 
         public bool IsSounding(int channel) {
-            return Volatile.Read(ref _channels[channel].Held) > 0;
+            var state = _channels[channel];
+            return Volatile.Read(ref state.Held) > 0 && !Volatile.Read(ref state.IsMuted);
+        }
+
+        /// <summary>
+        /// the hardest hit of a note since the last time this was asked, 0 to 127.
+        /// </summary>
+        public int TakeHit(int channel) {
+            return Interlocked.Exchange(ref _channels[channel].Hit, 0);
+        }
+
+        public bool IsMuted(int channel) {
+            return Volatile.Read(ref _channels[channel].IsMuted);
+        }
+
+        /// <summary>
+        /// a mute is heard at once. when it is taken away, the channel comes back with its next note. it stays over a stop.
+        /// </summary>
+        public void SetMute(int channel, bool is_muted) {
+            var state = _channels[channel];
+            if (state.IsMuted == is_muted) { return; }
+            if (is_muted) {
+                Volatile.Write(ref state.IsMuted, true);
+                fluid_synth_set_gen(_synth, channel, GEN_ATTENUATION, SILENT); // the library goes there in steps, so no click is heard
+            } else {
+                fluid_synth_all_sounds_off(_synth, channel); // what is left of the notes from before, which no one hears
+                fluid_synth_set_gen(_synth, channel, GEN_ATTENUATION, 0f);
+                Volatile.Write(ref state.IsMuted, false);
+            }
+        }
+
+        public bool IsChanged(int channel) {
+            return Volatile.Read(ref _channels[channel].Wanted) != AS_THE_SONG_SAYS;
+        }
+
+        /// <summary>
+        /// the channel plays with this voice from its next note on, whatever the song says.
+        /// </summary>
+        public void SetVoice(int channel, Voice voice) {
+            Volatile.Write(ref _channels[channel].Wanted, voice.Id);
+            Interlocked.Increment(ref _channels[channel].Stamp);
+        }
+
+        /// <summary>
+        /// no mute and no voice of the player: all is as the song says.
+        /// </summary>
+        public void Restore() {
+            for (var i = 0; i < CHANNEL_COUNT; i++) {
+                SetMute(channel: i, is_muted: false);
+                Volatile.Write(ref _channels[i].Wanted, AS_THE_SONG_SAYS);
+                Interlocked.Increment(ref _channels[i].Stamp);
+            }
         }
 
         /// <summary>
@@ -225,34 +298,113 @@ namespace MidiPlayer {
         }
 
         ///////////////////////////////////////////////////////////////////////////////////////////////
+        // internal Methods [verb, verb phrases]
+
+        /// <summary>
+        /// what the library itself has on the channel now.
+        /// </summary>
+        internal string PresetOf(int channel) {
+            var preset = fluid_synth_get_channel_preset(_synth, channel);
+            return preset.IsZero() ? string.Empty : Marshal.PtrToStringUTF8(fluid_preset_get_name(preset)) ?? string.Empty;
+        }
+
+        /// <summary>
+        /// what the channel would have with no voice of the player.
+        /// </summary>
+        internal string SongVoiceOf(int channel) {
+            var state = _channels[channel];
+            return state.Taken == AS_THE_SONG_SAYS ? PresetOf(channel: channel) : find(id: state.Song)?.Name ?? string.Empty;
+        }
+
+        ///////////////////////////////////////////////////////////////////////////////////////////////
         // private Methods [verb, verb phrases]
 
         // on the thread of the sound: it takes no lock and makes nothing on the heap.
         int handleEvent(IntPtr data, IntPtr evt) {
-            var result = fluid_synth_handle_midi_event(data, evt); // first, so a window never reads the sound before it is changed
+            var type = fluid_midi_event_get_type(evt);
+            if (type == SYSTEM_EXCLUSIVE) { // it may be a reset of all
+                for (var i = 0; i < CHANNEL_COUNT; i++) { giveBack(channel: i); }
+                return fluid_synth_handle_midi_event(data, evt);
+            }
             var channel = fluid_midi_event_get_channel(evt);
-            if ((uint) channel >= CHANNEL_COUNT) { return result; }
+            if ((uint) channel >= CHANNEL_COUNT) { return fluid_synth_handle_midi_event(data, evt); }
             var state = _channels[channel];
-            switch (fluid_midi_event_get_type(evt)) {
-                case NOTE_ON when fluid_midi_event_get_velocity(evt) > 0:
+            var is_note = type == NOTE_ON && fluid_midi_event_get_velocity(evt) > 0;
+            var is_voice = type == PROGRAM_CHANGE || type == CONTROL_CHANGE && fluid_midi_event_get_control(evt) is BANK_SELECT_MSB or BANK_SELECT_LSB;
+            if (is_note && Volatile.Read(ref state.IsMuted)) { return FLUID_OK; }
+            if (is_note) { takeVoice(channel: channel); }
+            if (is_voice) { giveBack(channel: channel); } // the song says it to its own voice; the next note takes that of the player again
+            var result = fluid_synth_handle_midi_event(data, evt); // before the rest, so a window never reads the sound before it is changed
+            switch (type) {
+                case NOTE_ON when is_note:
                     state.Hold(key: fluid_midi_event_get_key(evt), is_down: true);
+                    if (fluid_midi_event_get_velocity(evt) > state.Hit) { Volatile.Write(ref state.Hit, fluid_midi_event_get_velocity(evt)); }
                     break;
                 case NOTE_ON:
                 case NOTE_OFF:
                     state.Hold(key: fluid_midi_event_get_key(evt), is_down: false);
                     break;
-                case PROGRAM_CHANGE:
-                case CONTROL_CHANGE when fluid_midi_event_get_control(evt) is BANK_SELECT_MSB or BANK_SELECT_LSB:
-                    Interlocked.Increment(ref state.Stamp);
-                    break;
             }
+            if (is_voice) { Interlocked.Increment(ref state.Stamp); }
             return result;
+        }
+
+        // on the thread of the sound: the one place that puts a voice of the player on a channel, so no lock is wanted.
+        void takeVoice(int channel) {
+            var state = _channels[channel];
+            var wanted = Volatile.Read(ref state.Wanted);
+            if (wanted == state.Taken) { return; }
+            giveBack(channel: channel);
+            if (wanted == AS_THE_SONG_SAYS) { return; }
+            fluid_synth_get_program(_synth, channel, out _, out var song_bank, out var song_program);
+            var (bank, program) = Voice.numbersOf(id: wanted);
+            if (fluid_synth_program_select(_synth, channel, _sound_font_id, bank, program) != FLUID_OK) { return; } // a sound font is on its way: the next note tries again
+            state.Song = Voice.idOf(bank: song_bank, program: song_program);
+            Volatile.Write(ref state.Taken, wanted);
+        }
+
+        // on the thread of the sound: puts the voice of the song on the channel again.
+        void giveBack(int channel) {
+            var state = _channels[channel];
+            if (state.Taken == AS_THE_SONG_SAYS) { return; }
+            var (bank, program) = Voice.numbersOf(id: state.Song);
+            fluid_synth_bank_select(_synth, channel, bank);
+            fluid_synth_program_change(_synth, channel, program);
+            Volatile.Write(ref state.Taken, AS_THE_SONG_SAYS);
+            Interlocked.Increment(ref state.Stamp);
+        }
+
+        Voice? find(int id) {
+            var voices = Voices;
+            for (var i = 0; i < voices.Count; i++) {
+                if (voices[i].Id == id) { return voices[i]; }
+            }
+            return null;
+        }
+
+        IReadOnlyList<Voice> readVoices() {
+            var voices = new List<Voice>();
+            var font = fluid_synth_get_sfont_by_id(_synth, _sound_font_id);
+            fluid_sfont_iteration_start(font);
+            for (var preset = fluid_sfont_iteration_next(font); !preset.IsZero(); preset = fluid_sfont_iteration_next(font)) {
+                voices.Add(new Voice(bank: fluid_preset_get_banknum(preset), program: fluid_preset_get_num(preset), name: Marshal.PtrToStringUTF8(fluid_preset_get_name(preset))?.Trim() ?? string.Empty));
+            }
+            voices.Sort((x, y) => x.Id.CompareTo(y.Id));
+            return voices;
         }
 
         // the library is asked only when something was changed, since its answer makes a text on the heap.
         Channel read(int channel) {
             var state = _channels[channel];
-            if (Volatile.Read(ref state.Stamp) == state.ReadStamp || !Monitor.TryEnter(_lock)) { return state; } // a load may hold it for long: what was read last is given
+            if (Volatile.Read(ref state.Stamp) == state.ReadStamp) { return state; }
+            var known = Volatile.Read(ref state.Wanted); // that of the player, or that of the song while the library still has that of the player
+            if (known == AS_THE_SONG_SAYS && Volatile.Read(ref state.Taken) != AS_THE_SONG_SAYS) { known = state.Song; }
+            if (known != AS_THE_SONG_SAYS && find(id: known) is Voice voice) {
+                state.ReadStamp = Volatile.Read(ref state.Stamp);
+                (state.Voice, state.Bank, state.Program) = (voice.Name, voice.Bank, voice.Program);
+                return state;
+            }
+            if (!Monitor.TryEnter(_lock)) { return state; } // a load may hold it for long: what was read last is given
             try {
                 state.ReadStamp = Volatile.Read(ref state.Stamp);
                 var preset = _synth.IsZero() ? IntPtr.Zero : fluid_synth_get_channel_preset(_synth, channel);
@@ -273,6 +425,13 @@ namespace MidiPlayer {
             readonly bool[] _keys = new bool[128];
             internal int Held;
             internal int Stamp = 1; // goes up when the sound may be another one
+            internal int Hit;
+            internal int Taken = AS_THE_SONG_SAYS; // the voice of the player that the library has now
+            internal int Song; // the voice of the song, while one of the player is in its place
+
+            // by the thread of the window, and read by that of the sound
+            internal bool IsMuted;
+            internal int Wanted = AS_THE_SONG_SAYS; // the voice of the player
 
             // by the thread of the window
             internal int ReadStamp;

@@ -10,8 +10,8 @@
     <RootNamespace>MidiPlayer.Droid</RootNamespace>
     <AssemblyName>MidiPlayer.Droid</AssemblyName>
     <ApplicationId>com.studio.meowtoon.midiplayer</ApplicationId>
-    <ApplicationVersion>2</ApplicationVersion>
-    <ApplicationDisplayVersion>2.0</ApplicationDisplayVersion>
+    <ApplicationVersion>3</ApplicationVersion>
+    <ApplicationDisplayVersion>2.1</ApplicationDisplayVersion>
     <AndroidManifest>Properties\AndroidManifest.xml</AndroidManifest>
     <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
   </PropertyGroup>
